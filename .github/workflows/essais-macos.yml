@@ -1,0 +1,83 @@
+name: Essais macOS
+
+# Branche temporaire : jamais dans main.
+on:
+  push:
+    branches: [essais-macos]
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  installeur:
+    name: Depuis le .dmg (${{ matrix.machine }})
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: [macos-15, macos-15-intel]
+    runs-on: ${{ matrix.machine }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download 51814967208 -n draftLoftPad-macOS -D envoi && ls -la envoi
+      - name: Installer comme un utilisateur
+        run: |
+          hdiutil attach envoi/*.dmg -mountpoint /tmp/dmg
+          cp -R /tmp/dmg/draftLoftPad.app /Applications/
+          hdiutil detach /tmp/dmg
+          lipo -archs /Applications/draftLoftPad.app/Contents/MacOS/draftloftpad
+          codesign -dv /Applications/draftLoftPad.app 2>&1 | head -5
+          mkdir tgz && tar -xzf envoi/draftLoftPad.app.tar.gz -C tgz && codesign --verify --deep --strict tgz/draftLoftPad.app && echo "OK    Archive de mise à jour intacte"
+      - run: bash essais/mac.sh /Applications/draftLoftPad.app resultats
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: resultats-${{ matrix.machine }}
+          path: resultats
+          retention-days: 14
+
+  mise-a-jour:
+    name: Mise à jour
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: rustup update stable --no-self-update && rustup default stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+      - run: npm ci
+      - name: Deux versions, clé jetable
+        env:
+          COPYFILE_DISABLE: 1
+        run: |
+          mkdir cle maj
+          npx tauri signer generate --ci -p jetable -w cle/k > /dev/null
+          node -e '
+            const fs = require("fs");
+            const c = { plugins: { updater: { pubkey: fs.readFileSync("cle/k.pub", "utf8").trim(), dangerousInsecureTransportProtocol: true, endpoints: ["http://127.0.0.1:8123/latest.json"] } } };
+            fs.writeFileSync("ancien.json", JSON.stringify(c));
+            fs.writeFileSync("nouveau.json", JSON.stringify({ ...c, version: "0.2.1" }));'
+          npm run installer -- --bundles app --config nouveau.json
+          tar -czf maj/paquet -C target/release/bundle/macos draftLoftPad.app
+          npx tauri signer sign -f cle/k -p jetable --app-version 0.2.1 maj/paquet > /dev/null
+          npm run installer -- --bundles app --config ancien.json
+          cp -R target/release/bundle/macos/draftLoftPad.app /Applications/
+          node -e '
+            const fs = require("fs");
+            const p = { url: "http://127.0.0.1:8123/paquet", signature: fs.readFileSync("maj/paquet.sig", "utf8") };
+            fs.writeFileSync("maj/latest.json", JSON.stringify({ version: "0.2.1", notes: "Essai", platforms: { "darwin-aarch64": p } }));'
+      - run: |
+          (cd maj && python3 -m http.server 8123 --bind 127.0.0.1 > /dev/null 2>&1 &)
+          NOUVELLE=0.2.1 bash essais/mac.sh /Applications/draftLoftPad.app resultats
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: resultats-mise-a-jour
+          path: resultats
+          retention-days: 14
