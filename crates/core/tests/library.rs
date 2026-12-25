@@ -159,6 +159,11 @@ fn notes_missing_from_the_folders_are_listed() {
     assert_eq!(state(&pc, &alone), SyncState::Unshared);
     assert_eq!(pc.library.navigation().not_synced, 4);
     assert_eq!(pc.library.list(&Filter::NotSynced, "").len(), 4);
+
+    pc.library.trash(&alone, pc.now).unwrap();
+    let trashed = pc.library.list(&Filter::Trash, "");
+    assert_eq!(trashed[0].sync, SyncState::Synced);
+    assert_eq!(pc.library.navigation().not_synced, 3);
 }
 
 #[test]

@@ -38,7 +38,8 @@ pub enum Filter {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum SyncState {
-    /// Ses fichiers contiennent son texte, ou aucun dossier n'est suivi.
+    /// Ses fichiers contiennent son texte, aucun dossier n'est suivi, ou
+    /// elle est à la corbeille.
     Synced,
     /// Le texte n'est pas encore écrit dans tous ses fichiers.
     Waiting,
@@ -185,7 +186,7 @@ impl Library {
 
     /// Compare la note à ses fichiers, d'après la dernière synchronisation.
     fn sync_state(&self, note: &Note) -> SyncState {
-        if self.settings.folders.is_empty() {
+        if self.settings.folders.is_empty() || !note.is_live() {
             return SyncState::Synced;
         }
         if note.local_only {
