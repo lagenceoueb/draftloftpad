@@ -67,6 +67,10 @@ pub struct Folder {
     /// Sous-dossier où créer les nouveaux fichiers, vide pour la racine.
     #[serde(default)]
     pub inbox: String,
+    /// L'utilisateur sait que les règles de ce dossier retirent des notes du
+    /// téléphone, et l'accepte.
+    #[serde(default)]
+    pub rules_approved: bool,
 }
 
 impl Folder {
@@ -150,6 +154,33 @@ impl Link {
     }
 }
 
+/// Règle qui a rangé une note : elle y reste tant qu'elle en porte le nom.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AppliedRule {
+    /// Identifiant du dossier.
+    pub folder: String,
+    /// Tag ou carnet qui a déclenché la règle.
+    pub label: String,
+    /// Le nom est celui d'un carnet.
+    #[serde(default)]
+    pub notebook: bool,
+}
+
+/// Emplacement que la note a quitté. Un fichier qui y revient est le sien.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Departure {
+    /// Dossier et chemin quittés.
+    #[serde(flatten)]
+    pub at: Placement,
+    /// Empreinte du texte au moment du départ, si le fichier a été lu.
+    #[serde(default)]
+    pub base: Option<String>,
+    /// Date du départ.
+    pub since: Millis,
+}
+
 /// Deux textes concurrents entre lesquels l'utilisateur doit choisir.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -158,6 +189,46 @@ pub struct Conflict {
     pub source: Option<Placement>,
     /// L'autre texte.
     pub other_text: String,
+}
+
+/// Couleur de fond d'une note : celles de Quillpad 1.5.17.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase", from = "String")]
+#[allow(missing_docs)] // Le nom dit la couleur.
+pub enum NoteColor {
+    #[default]
+    Default,
+    Red,
+    Orange,
+    Yellow,
+    Green,
+    Teal,
+    Cyan,
+    Blue,
+    Purple,
+    Pink,
+    Brown,
+    Gray,
+}
+
+impl From<String> for NoteColor {
+    /// Une couleur inconnue, venue d'une version future, devient `Default`.
+    fn from(name: String) -> Self {
+        match name.to_lowercase().as_str() {
+            "red" => Self::Red,
+            "orange" => Self::Orange,
+            "yellow" => Self::Yellow,
+            "green" => Self::Green,
+            "teal" => Self::Teal,
+            "cyan" => Self::Cyan,
+            "blue" => Self::Blue,
+            "purple" => Self::Purple,
+            "pink" => Self::Pink,
+            "brown" => Self::Brown,
+            "gray" => Self::Gray,
+            _ => Self::Default,
+        }
+    }
 }
 
 /// Une note et tout ce que cet ordinateur en sait.
@@ -180,6 +251,9 @@ pub struct Note {
     /// Carnet.
     #[serde(default)]
     pub notebook: Option<String>,
+    /// Couleur de fond.
+    #[serde(default)]
+    pub color: NoteColor,
     /// Note épinglée en tête de liste.
     #[serde(default)]
     pub pinned: bool,
@@ -190,7 +264,8 @@ pub struct Note {
     pub created_at: Millis,
     /// Dernier changement du titre ou du texte.
     pub modified_at: Millis,
-    /// Dernier changement des tags, du carnet ou des emplacements.
+    /// Dernier changement des tags, du carnet, de la couleur ou des
+    /// emplacements.
     /// Zéro tant que personne n'y a touché.
     #[serde(default)]
     pub meta_modified_at: Millis,
@@ -207,7 +282,8 @@ pub struct Note {
     /// automatique ne lui crée de fichier.
     #[serde(default)]
     pub local_only: bool,
-    /// Fichiers liés sur cet ordinateur, un par dossier au plus.
+    /// Fichiers liés sur cet ordinateur : un seul, sauf pendant un
+    /// déplacement ou tant que deux anciennes copies ne sont pas réunies.
     #[serde(default)]
     pub links: Vec<Link>,
     /// Emplacements connus par un autre ordinateur, sans fichier ici.
@@ -216,6 +292,12 @@ pub struct Note {
     /// Dossiers d'où l'utilisateur a retiré la note malgré une règle.
     #[serde(default)]
     pub detached_from: Vec<String>,
+    /// Règle à l'origine de l'emplacement actuel.
+    #[serde(default)]
+    pub ruled_by: Option<AppliedRule>,
+    /// Emplacements quittés, un par dossier au plus.
+    #[serde(default)]
+    pub departures: Vec<Departure>,
     /// Conflit en attente.
     #[serde(default)]
     pub conflict: Option<Conflict>,
@@ -243,6 +325,7 @@ impl Note {
             revision: 0,
             tags: Vec::new(),
             notebook: None,
+            color: NoteColor::Default,
             pinned: false,
             archived: false,
             created_at: now,
@@ -255,6 +338,8 @@ impl Note {
             links: Vec::new(),
             remote_placements: Vec::new(),
             detached_from: Vec::new(),
+            ruled_by: None,
+            departures: Vec::new(),
             conflict: None,
             trashed_at: None,
             restore_to: Vec::new(),
@@ -274,6 +359,11 @@ impl Note {
         self.links
             .iter()
             .find(|link| link.at.folder == folder && !link.released)
+    }
+
+    /// Départ enregistré depuis cet emplacement.
+    pub(crate) fn departure(&self, at: &Placement) -> Option<&Departure> {
+        self.departures.iter().find(|departure| &departure.at == at)
     }
 
     /// Tags du champ « Tags », puis ceux écrits dans le texte (`#roman`).

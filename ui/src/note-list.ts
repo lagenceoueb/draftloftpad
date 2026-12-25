@@ -29,7 +29,7 @@ function emptyMessage(filter: Filter, search: string, phone: Folder | undefined)
     case "notSynced":
       return "Toutes les notes sont à jour dans vos dossiers.";
     case "folder":
-      return "Aucune note dans ce dossier. Ouvrez une note, puis « Synchronisation », pour la rattacher.";
+      return "Aucune note dans ce dossier. Ouvrez une note, puis « Synchronisation », pour la déplacer ici.";
     default:
       return "Aucune note ici.";
   }

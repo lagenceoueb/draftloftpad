@@ -221,7 +221,7 @@ export class App {
       if (target.kind === "notebook") await api.setNotebook(id, target.value);
       else await api.attach(id, target.value);
       await this.refresh();
-      this.status(target.kind === "notebook" ? "Note rangée." : "Note rattachée.");
+      this.status(target.kind === "notebook" ? "Note rangée." : "Note déplacée.");
     });
   }
 
@@ -248,14 +248,16 @@ export class App {
   }
 
   private showReport(report: SyncReport): void {
-    const answer = (action: () => Promise<number>, done: (count: number) => string) => () => {
-      void this.run(async () => {
-        const count = await action();
-        this.showReport({ ...(await api.sync()) });
-        await this.refresh();
-        this.status(done(count));
-      });
-    };
+    const answer =
+      <T>(action: () => Promise<T>, done: (result: T) => string) =>
+      () => {
+        void this.run(async () => {
+          const result = await action();
+          this.showReport({ ...(await api.sync()) });
+          await this.refresh();
+          this.status(done(result));
+        });
+      };
     byId("notices").replaceChildren(
       ...report.suspended.map(({ folder, folderName, titles }) =>
         el(
@@ -287,6 +289,41 @@ export class App {
               answer(
                 () => api.confirmDeletions(folder),
                 (count) => `${plural(count, "note", "notes")} à la corbeille.`,
+              ),
+            ),
+          ),
+        ),
+      ),
+      ...report.relocations.map(({ folder, folderName, titles }) =>
+        el(
+          "section",
+          { className: "notice", attrs: { role: "alert" } },
+          el(
+            "p",
+            {},
+            `${plural(titles.length, "note du téléphone suit", "notes du téléphone suivent")} la règle du dossier « ${folderName} ». Si vous acceptez, leur fichier ira dans ce dossier et Quillpad les mettra à la corbeille du téléphone. Les suivantes partiront sans nouvelle question.`,
+          ),
+          el(
+            "details",
+            {},
+            el("summary", {}, "Voir les notes"),
+            el("ul", {}, ...titles.map((title) => el("li", {}, title || "Sans titre"))),
+          ),
+          el(
+            "div",
+            { className: "actions" },
+            button(
+              `Déplacer vers « ${folderName} »`,
+              answer(
+                () => api.answerRelocations(folder, true),
+                () => `Notes déplacées vers « ${folderName} ».`,
+              ),
+            ),
+            button(
+              "Laisser ces notes sur le téléphone",
+              answer(
+                () => api.answerRelocations(folder, false),
+                () => "Notes laissées sur le téléphone.",
               ),
             ),
           ),
@@ -359,19 +396,7 @@ export class App {
         this.onNote(async (note) => {
           await api.attach(note.id, folder);
           this.showReport(await api.sync());
-        }, "Note rattachée.");
-      },
-      detach: (folder: string) => {
-        this.onNote(
-          (note) => api.detach(note.id, folder),
-          "Note détachée. Le fichier est resté en place.",
-        );
-      },
-      moveFromPhone: (folder: string) => {
-        this.onNote(
-          (note) => api.moveFromPhone(note.id, folder),
-          "Note déplacée. Quillpad la mettra à la corbeille du téléphone.",
-        );
+        }, "Note déplacée.");
       },
       keepLocal: () => {
         void this.keepLocal();

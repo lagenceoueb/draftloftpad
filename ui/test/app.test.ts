@@ -14,6 +14,7 @@ const note: Note = {
   revision: 1,
   tags: ["roman"],
   notebook: "Nouvelles",
+  color: "default",
   pinned: false,
   archived: false,
   modifiedAt: 1_800_000_000_000,
@@ -41,6 +42,7 @@ const report: SyncReport = {
   trashed: 0,
   conflicts: 0,
   suspended: [],
+  relocations: [],
   notices: [],
 };
 
@@ -255,6 +257,23 @@ it("n'efface rien sans accord quand beaucoup de fichiers manquent", async () => 
   });
   await expectAccessible();
   expect(sent("confirm_deletions")).toEqual([]);
+});
+
+it("demande l'accord avant de sortir des notes du téléphone", async () => {
+  syncReport = {
+    ...report,
+    relocations: [{ folder: "romans", folderName: "Romans", titles: ["A", "B"] }],
+  };
+  click("Synchroniser");
+  await vi.waitFor(() => {
+    expect(document.querySelector("[role=alert]")?.textContent).toContain("2 notes du téléphone");
+  });
+  await expectAccessible();
+  expect(sent("answer_relocations")).toEqual([]);
+  click("Laisser ces notes sur le téléphone");
+  await vi.waitFor(() => {
+    expect(sent("answer_relocations")).toEqual([{ folder: "romans", accept: false }]);
+  });
 });
 
 it("montre les notes que les dossiers n'ont pas encore", async () => {

@@ -55,6 +55,7 @@ describe("messages", () => {
     trashed: 0,
     conflicts: 0,
     suspended: [],
+    relocations: [],
     notices: [],
   };
 

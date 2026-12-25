@@ -24,8 +24,6 @@ export interface EditorActions {
   setSyncEnabled: (enabled: boolean) => void;
   setDirection: (folder: string, direction: Direction | null) => void;
   attach: (folder: string) => void;
-  detach: (folder: string) => void;
-  moveFromPhone: (folder: string) => void;
   keepLocal: () => void;
 }
 
@@ -398,7 +396,6 @@ export class Editor {
     const nameOf = (id: string) =>
       id === PHONE_FOLDER ? "Téléphone" : (folders.find((f) => f.id === id)?.name ?? id);
     const onPhone = links.some((link) => link.folder === PHONE_FOLDER);
-    const vaults = folders.filter((folder) => folder.id !== PHONE_FOLDER);
     const free = folders.filter((folder) => !links.some((link) => link.folder === folder.id));
 
     const rows = links.map((link) => {
@@ -412,16 +409,7 @@ export class Editor {
         const value = DIRECTIONS.find(([key]) => key === direction.value)?.[0] ?? null;
         this.actions.setDirection(link.folder, value);
       });
-      const detach = button("Détacher", () => {
-        this.actions.detach(link.folder);
-      });
-      detach.setAttribute("aria-label", `Détacher de ${name}`);
-      return el(
-        "li",
-        {},
-        field(`${name} : ${link.path}`, direction),
-        link.folder === PHONE_FOLDER ? null : detach,
-      );
+      return el("li", {}, field(`${name} : ${link.path}`, direction));
     });
 
     const chooser = (
@@ -455,7 +443,7 @@ export class Editor {
         ? "Synchronisation suspendue. draftLoftPad ne touche plus à ses fichiers."
         : "Synchronisation suspendue. Aucun fichier n’est encore écrit.";
     } else if (links.length > 0)
-      state = `Liée à : ${links.map((l) => nameOf(l.folder)).join(", ")}.`;
+      state = `Rangée dans : ${links.map((l) => nameOf(l.folder)).join(", ")}.`;
     else if (note.phonePending && folders.some((folder) => folder.id === PHONE_FOLDER)) {
       state = note.title
         ? "Partira à la prochaine synchronisation, vers le dossier prévu pour ses tags ou son carnet, sinon vers le téléphone."
@@ -478,27 +466,19 @@ export class Editor {
         rows.length > 0 ? el("ul", { className: "links" }, ...rows) : null,
         chooser(
           "attach-to",
-          "Rattacher à",
-          "Une copie liée y sera tenue à jour.",
+          "Déplacer vers",
+          onPhone
+            ? "Son fichier quittera le téléphone, où Quillpad mettra la note à la corbeille."
+            : "Son fichier ira dans ce dossier et quittera l’ancien.",
           free,
-          "Rattacher",
+          "Déplacer",
           this.actions.attach,
         ),
-        onPhone
-          ? chooser(
-              "move-to",
-              "Déplacer hors du téléphone, vers",
-              "Le fichier quitte le téléphone, où Quillpad met la note à la corbeille.",
-              vaults,
-              "Déplacer",
-              this.actions.moveFromPhone,
-            )
-          : null,
         note.localOnly
           ? el(
               "p",
               {},
-              "Elle n’est écrite dans aucun dossier partagé. Rattachez-la à un dossier pour la partager.",
+              "Elle n’est écrite dans aucun dossier partagé. Déplacez-la vers un dossier pour la partager.",
             )
           : button("Garder seulement dans draftLoftPad", this.actions.keepLocal),
       ),

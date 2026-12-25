@@ -8,7 +8,8 @@ use std::fs;
 
 use common::{Computer, LATER, files, read, write};
 use draftloftpad_core::{
-    ConflictChoice, Direction, Error, Filter, FolderInput, Library, Notice, PHONE_FOLDER,
+    ConflictChoice, Direction, Error, Filter, FolderInput, Library, NoteColor, Notice,
+    PHONE_FOLDER, RuleState,
 };
 
 // ---- Allers-retours ------------------------------------------------------
@@ -88,21 +89,19 @@ fn changes_travel_both_ways() {
 }
 
 #[test]
-fn an_obsidian_change_reaches_the_phone() {
+fn a_moved_note_follows_its_obsidian_file() {
     let mut pc = Computer::new();
     let folder = pc.add_vault(FolderInput::default());
     let id = pc.note_on_phone("Note", "un");
     pc.library.attach(&id, &folder, pc.now).unwrap();
-    pc.sync();
-    assert_eq!(read(&pc.vault, "Note.md"), "un");
-
+    assert!(files(&pc.phone).is_empty(), "un seul fichier");
     write(&pc.vault, "Note.md", "deux");
     pc.sync();
-    assert_eq!(read(&pc.phone, "Note.md"), "deux");
-
-    write(&pc.phone, "Note.md", "trois");
+    assert_eq!(pc.text(&id), "deux");
+    pc.edit(&id, "trois");
     pc.sync();
     assert_eq!(read(&pc.vault, "Note.md"), "trois");
+    assert!(files(&pc.phone).is_empty());
 }
 
 #[test]
@@ -167,8 +166,8 @@ fn a_send_only_folder_is_never_read() {
     fs::remove_file(pc.vault.join("Note.md")).unwrap();
     pc.sync_later();
     assert_eq!(pc.text(&id), "un");
-    assert_eq!(files(&pc.phone), ["Note.md"]);
-    assert!(files(&pc.vault).is_empty());
+    assert!(pc.library.note(&id).unwrap().is_live());
+    assert!(files(&pc.phone).is_empty() && files(&pc.vault).is_empty());
 }
 
 #[test]
@@ -301,23 +300,17 @@ fn a_text_overwritten_by_the_phone_can_be_recovered() {
 #[test]
 fn deleting_on_the_phone_uses_the_trash() {
     let mut pc = Computer::new();
-    let folder = pc.add_vault(FolderInput::default());
     let id = pc.note_on_phone("Note", "un");
-    pc.library.attach(&id, &folder, pc.now).unwrap();
-    pc.sync();
     fs::remove_file(pc.phone.join("Note.md")).unwrap();
 
     pc.sync();
     assert!(pc.library.note(&id).unwrap().is_live(), "délai de grâce");
     pc.now += LATER;
     assert_eq!(pc.sync().trashed, 1);
-    pc.sync();
-    assert!(files(&pc.vault).is_empty(), "la copie liée part aussi");
 
     pc.library.restore(&id, pc.now).unwrap();
     pc.sync();
     assert_eq!(read(&pc.phone, "Note.md"), "un");
-    assert_eq!(read(&pc.vault, "Note.md"), "un");
     assert_eq!(pc.only_note(), id);
 }
 
@@ -431,20 +424,24 @@ fn a_renamed_file_keeps_its_note() {
 fn renaming_here_spares_the_phone_file_unless_asked() {
     let mut pc = Computer::new();
     let folder = pc.add_vault(FolderInput::default());
-    let id = pc.note_on_phone("Avant", "un");
-    pc.library.attach(&id, &folder, pc.now).unwrap();
-    pc.sync();
+    let phone = pc.note_on_phone("Avant", "un");
+    let vault = pc.note_on_phone("Coffre", "deux");
+    pc.library.attach(&vault, &folder, pc.now).unwrap();
 
-    pc.library.rename_note(&id, "Qui ?", false, pc.now).unwrap();
+    for id in [&phone, &vault] {
+        pc.library.rename_note(id, "Qui ?", false, pc.now).unwrap();
+    }
     pc.sync_later();
     assert_eq!(files(&pc.phone), ["Avant.md"]);
     assert_eq!(files(&pc.vault), ["Qui _.md"]);
-    assert_eq!(pc.library.note(&id).unwrap().title, "Qui ?");
+    assert_eq!(pc.library.note(&phone).unwrap().title, "Qui ?");
 
-    pc.library.rename_note(&id, "Après", true, pc.now).unwrap();
+    pc.library
+        .rename_note(&phone, "Après", true, pc.now)
+        .unwrap();
     pc.sync_later();
     assert_eq!(files(&pc.phone), ["Après.md"]);
-    assert_eq!(pc.only_note(), id);
+    assert_eq!(pc.library.list(&Filter::All, "").len(), 2);
 }
 
 #[test]
@@ -477,7 +474,7 @@ fn moving_takes_the_note_off_the_phone() {
     let mut pc = Computer::new();
     let folder = pc.add_vault(FolderInput::default());
     let id = pc.note_on_phone("Étincelle", "Une idée");
-    pc.library.move_from_phone(&id, &folder, pc.now).unwrap();
+    pc.library.attach(&id, &folder, pc.now).unwrap();
     assert!(files(&pc.phone).is_empty());
     assert_eq!(read(&pc.vault, "Étincelle.md"), "Une idée");
     pc.sync_later();
@@ -492,10 +489,11 @@ fn moving_refuses_to_lose_a_phone_change() {
     let id = pc.note_on_phone("Étincelle", "Une idée");
     write(&pc.phone, "Étincelle.md", "Une idée revue");
     assert_eq!(
-        pc.library.move_from_phone(&id, &folder, pc.now),
+        pc.library.attach(&id, &folder, pc.now),
         Err(Error::FileChanged)
     );
     assert_eq!(read(&pc.phone, "Étincelle.md"), "Une idée revue");
+    assert!(files(&pc.vault).is_empty());
 }
 
 // ---- Notes gardées ici ---------------------------------------------------
@@ -566,7 +564,6 @@ fn keeping_a_note_here_refuses_to_lose_a_change() {
     pc.sync();
     write(&pc.vault, "Phare.md", "deux");
     assert_eq!(pc.library.keep_local(&id, pc.now), Err(Error::FileChanged));
-    assert_eq!(read(&pc.phone, "Phare.md"), "un");
     assert_eq!(read(&pc.vault, "Phare.md"), "deux");
 }
 
@@ -594,13 +591,16 @@ fn another_computer_does_not_bring_a_local_note_back() {
 // ---- Rattachement --------------------------------------------------------
 
 #[test]
-fn rules_attach_and_detaching_is_remembered() {
+fn a_manual_move_wins_over_the_rules() {
     let mut pc = Computer::new();
     let folder = pc.add_vault(FolderInput {
         rule_tags: vec!["roman".into()],
         rule_notebooks: vec!["Nouvelles".into()],
         ..FolderInput::default()
     });
+    pc.library
+        .answer_relocations(&folder, true, pc.now)
+        .unwrap();
     let tagged = pc.note_on_phone("A", "a");
     let filed = pc.note_on_phone("B", "b");
     pc.note_on_phone("C", "c");
@@ -612,37 +612,429 @@ fn rules_attach_and_detaching_is_remembered() {
         .unwrap();
     pc.sync();
     assert_eq!(files(&pc.vault), ["A.md", "B.md"]);
+    assert_eq!(files(&pc.phone), ["C.md"]);
 
-    pc.library.detach(&tagged, &folder, pc.now).unwrap();
+    pc.library.attach(&tagged, PHONE_FOLDER, pc.now).unwrap();
     pc.sync_later();
-    assert_eq!(files(&pc.vault), ["A.md", "B.md"], "le fichier reste");
-    assert!(pc.library.note(&tagged).unwrap().link(&folder).is_none());
+    assert_eq!(files(&pc.vault), ["B.md"]);
+    assert_eq!(files(&pc.phone), ["A.md", "C.md"]);
+
+    // La case remet la règle en route.
+    pc.library
+        .set_folder_rule(&tagged, &folder, true, pc.now)
+        .unwrap();
+    pc.sync();
+    assert_eq!(files(&pc.vault), ["A.md", "B.md"]);
+    // Carnet retiré : retour sur le téléphone.
+    pc.library.set_notebook(&filed, None, pc.now).unwrap();
+    pc.sync();
+    assert_eq!(files(&pc.phone), ["B.md", "C.md"]);
+    assert_eq!(pc.library.list(&Filter::All, "").len(), 3);
+}
+
+// ---- Un seul fichier par note --------------------------------------------
+
+/// Un coffre qui reçoit les notes portant `#ecriture`.
+fn with_sparks() -> (Computer, String) {
+    let mut pc = Computer::new();
+    let folder = pc.add_vault(FolderInput {
+        rule_tags: vec!["ecriture".into()],
+        inbox: "Inbox".into(),
+        ..FolderInput::default()
+    });
+    pc.library
+        .answer_relocations(&folder, true, pc.now)
+        .unwrap();
+    fs::create_dir_all(pc.vault.join("Inbox")).unwrap();
+    (pc, folder)
+}
+
+/// Une note rangée par la règle, son ancien fichier retiré du téléphone.
+fn moved_by_the_rule() -> (Computer, String, String) {
+    let (mut pc, folder) = with_sparks();
+    let id = pc.note_on_phone("Idée", "Un phare\nUne lampe\nUn gardien");
+    pc.library
+        .set_folder_rule(&id, &folder, true, pc.now)
+        .unwrap();
+    pc.sync();
+    assert!(files(&pc.phone).is_empty());
+    assert_eq!(files(&pc.vault.join("Inbox")), ["Idée.md"]);
+    (pc, folder, id)
 }
 
 #[test]
 fn a_tag_in_the_text_chooses_the_folder() {
-    let mut pc = Computer::new();
-    pc.add_vault(FolderInput {
-        rule_tags: vec!["étincelle".into()],
-        ..FolderInput::default()
-    });
+    let (mut pc, _) = with_sparks();
+    let inbox = pc.vault.join("Inbox");
     pc.library
-        .create_note("Idée", "Un phare #Etincelle", pc.now)
+        .create_note("Idée", "Un phare #Écriture", pc.now)
         .unwrap();
-    pc.library
-        .create_note("Courses", "# Étincelle\ndu pain", pc.now)
-        .unwrap();
+    pc.library.create_note("Courses", "Pain", pc.now).unwrap();
     pc.sync();
-    assert!(files(&pc.vault).is_empty(), "la pause n'est pas écoulée");
+    assert!(files(&inbox).is_empty(), "la pause n'est pas écoulée");
     pc.sync_later();
-    assert_eq!(files(&pc.vault), ["Idée.md"]);
+    assert_eq!(files(&inbox), ["Idée.md"]);
     assert_eq!(files(&pc.phone), ["Courses.md"]);
 
-    // Une note du téléphone y garde son original.
-    write(&pc.phone, "Mobile.md", "Vu ce matin #étincelle/mer");
+    // Une note du téléphone suit la même règle.
+    write(&pc.phone, "Mobile.md", "Vu ce matin #ecriture/mer");
     pc.sync();
-    assert_eq!(files(&pc.vault), ["Idée.md", "Mobile.md"]);
-    assert_eq!(files(&pc.phone), ["Courses.md", "Mobile.md"]);
+    assert_eq!(files(&inbox), ["Idée.md", "Mobile.md"]);
+    assert_eq!(files(&pc.phone), ["Courses.md"]);
+    assert_eq!(pc.library.list(&Filter::All, "").len(), 3);
+    assert_eq!(pc.sync(), draftloftpad_core::SyncReport::default());
+}
+
+#[test]
+fn a_removed_tag_brings_the_note_back_to_the_phone() {
+    let (mut pc, folder, id) = moved_by_the_rule();
+    pc.library
+        .set_folder_rule(&id, &folder, false, pc.now)
+        .unwrap();
+    pc.sync();
+    assert_eq!(files(&pc.phone), ["Idée.md"]);
+    assert!(files(&pc.vault.join("Inbox")).is_empty());
+    assert_eq!(pc.only_note(), id);
+
+    // Le même aller-retour avec un tag écrit dans le texte.
+    pc.edit(&id, "Un phare #ecriture");
+    pc.sync();
+    assert_eq!(files(&pc.phone), ["Idée.md"], "la pause n'est pas écoulée");
+    pc.sync_later();
+    assert!(files(&pc.phone).is_empty());
+    write(&pc.vault, "Inbox/Idée.md", "Un phare");
+    pc.sync_later();
+    assert_eq!(read(&pc.phone, "Idée.md"), "Un phare");
+    assert!(files(&pc.vault.join("Inbox")).is_empty());
+}
+
+#[test]
+fn the_first_departures_wait_for_an_answer() {
+    let rule = || FolderInput {
+        rule_tags: vec!["ecriture".into()],
+        ..FolderInput::default()
+    };
+    for accept in [true, false] {
+        let mut pc = Computer::new();
+        write(&pc.phone, "Un.md", "a #ecriture");
+        write(&pc.phone, "Deux.md", "b #ecriture");
+        write(&pc.phone, "Trois.md", "c");
+        pc.sync();
+        let folder = pc.add_vault(rule());
+        let report = pc.sync_later();
+        let mut titles = report.relocations[0].titles.clone();
+        titles.sort();
+        assert_eq!(titles, ["Deux", "Un"]);
+        assert_eq!(files(&pc.phone).len(), 3);
+        assert!(files(&pc.vault).is_empty());
+
+        pc.library
+            .answer_relocations(&folder, accept, pc.now)
+            .unwrap();
+        pc.reopen();
+        assert!(pc.sync_later().relocations.is_empty());
+        let (phone, vault) = if accept { (1, 2) } else { (3, 0) };
+        assert_eq!(files(&pc.phone).len(), phone);
+        assert_eq!(files(&pc.vault).len(), vault);
+
+        // Ensuite, une note taguée part sans question.
+        write(&pc.phone, "Quatre.md", "d #ecriture");
+        assert!(pc.sync_later().relocations.is_empty());
+        assert_eq!(files(&pc.vault).len(), vault + 1);
+
+        // Un autre tag, une autre question.
+        pc.add_vault(FolderInput {
+            rule_tags: vec!["mer".into()],
+            ..FolderInput::default()
+        });
+        write(&pc.phone, "Cinq.md", "e #mer");
+        assert_eq!(pc.sync_later().relocations[0].titles, ["Cinq"]);
+    }
+}
+
+#[test]
+fn a_file_recreated_by_the_phone_is_not_a_second_note() {
+    let (mut pc, _, id) = moved_by_the_rule();
+    let inbox = pc.vault.join("Inbox");
+
+    // Le même texte : le fichier est en trop.
+    write(&pc.phone, "Idée.md", "Un phare\nUne lampe\nUn gardien");
+    pc.sync();
+    assert_eq!(pc.only_note(), id);
+    assert!(files(&pc.phone).is_empty());
+
+    // Un texte modifié sur le téléphone est repris.
+    write(&pc.phone, "Idée.md", "Un phare\nUne lampe\nUn chien");
+    pc.sync();
+    assert_eq!(pc.only_note(), id);
+    assert_eq!(read(&inbox, "Idée.md"), "Un phare\nUne lampe\nUn chien");
+    assert!(files(&pc.phone).is_empty());
+
+    // Modifié des deux côtés : les deux textes sont gardés.
+    pc.edit(&id, "Un phare\nUne lampe\nUn chat");
+    write(&pc.phone, "Idée.md", "Un phare\nUne lampe\nUn marin");
+    assert_eq!(pc.sync().conflicts, 1);
+    assert_eq!(read(&pc.phone, "Idée.md"), "Un phare\nUne lampe\nUn marin");
+    pc.library
+        .resolve_conflict(&id, ConflictChoice::Current, pc.now)
+        .unwrap();
+    pc.sync();
+    assert_eq!(pc.only_note(), id);
+    assert_eq!(read(&inbox, "Idée.md"), "Un phare\nUne lampe\nUn chat");
+    assert!(files(&pc.phone).is_empty());
+
+    // Revenu puis reparti : ce n'est pas un effacement.
+    write(&pc.phone, "Idée.md", "Autre chose");
+    assert_eq!(pc.sync().conflicts, 1);
+    fs::remove_file(pc.phone.join("Idée.md")).unwrap();
+    pc.sync_later();
+    assert!(pc.library.note(&id).unwrap().is_live());
+    assert_eq!(files(&inbox), ["Idée.md"]);
+}
+
+#[test]
+fn an_unrelated_phone_note_with_the_old_name_can_be_kept_apart() {
+    let (mut pc, _, id) = moved_by_the_rule();
+    write(&pc.phone, "Idée.md", "Pain, lait");
+    assert_eq!(pc.sync().conflicts, 1);
+    pc.library
+        .set_folder_rule(&id, "romans", false, pc.now)
+        .unwrap();
+    pc.library
+        .resolve_conflict(&id, ConflictChoice::Both, pc.now)
+        .unwrap();
+    pc.sync_later();
+    assert_eq!(pc.library.list(&Filter::All, "").len(), 2);
+    let texts: Vec<String> = files(&pc.phone)
+        .iter()
+        .map(|name| read(&pc.phone, name))
+        .collect();
+    assert_eq!(texts.len(), 2, "{texts:?}");
+    assert!(texts.contains(&"Pain, lait".to_owned()));
+}
+
+/// Écrit une fiche comme l'ancienne version : une copie liée dans le coffre.
+fn with_linked_copy(tag: &str) -> (Computer, String, String) {
+    let mut pc = Computer::new();
+    let id = pc.note_on_phone("Phare", "un");
+    let folder = pc.add_vault(FolderInput {
+        rule_tags: vec!["ecriture".into()],
+        ..FolderInput::default()
+    });
+    let card = format!("notes/{id}.json");
+    let mut note: serde_json::Value = serde_json::from_str(&read(&pc.data_dir(), &card)).unwrap();
+    let mut link = note["links"][0].clone();
+    link["folder"] = folder.clone().into();
+    note["links"].as_array_mut().unwrap().push(link);
+    if !tag.is_empty() {
+        note["tags"] = serde_json::json!([tag]);
+    }
+    for field in ["departures", "ruledBy"] {
+        note.as_object_mut().unwrap().remove(field);
+    }
+    write(&pc.data_dir(), &card, &note.to_string());
+    fs::remove_dir_all(pc.phone.join(".draftloftpad")).unwrap();
+    write(&pc.vault, "Phare.md", "un");
+    pc.reopen();
+    (pc, folder, id)
+}
+
+#[test]
+fn old_linked_copies_are_brought_together() {
+    // Sans tag : le fichier du téléphone reste.
+    let (mut pc, _, id) = with_linked_copy("");
+    write(&pc.vault, "Phare.md", "---\nstatut: vu\n---\ndeux");
+    pc.sync();
+    assert_eq!(read(&pc.phone, "Phare.md"), "deux");
+    assert!(files(&pc.vault).is_empty());
+    assert_eq!(pc.only_note(), id);
+    let history = pc.library.history(&id).unwrap();
+    assert!(history.iter().any(|h| h.text.contains("statut: vu")));
+
+    // Avec le tag : le coffre garde la note, après accord.
+    let (mut pc, folder, id) = with_linked_copy("ecriture");
+    assert_eq!(pc.sync().relocations[0].titles, ["Phare"]);
+    assert_eq!(files(&pc.phone), ["Phare.md"]);
+    pc.library
+        .answer_relocations(&folder, true, pc.now)
+        .unwrap();
+    pc.sync();
+    assert!(files(&pc.phone).is_empty());
+    assert_eq!(
+        (read(&pc.vault, "Phare.md"), pc.only_note()),
+        ("un".into(), id)
+    );
+}
+
+#[test]
+fn different_linked_copies_wait_for_a_choice() {
+    let (mut pc, _, id) = with_linked_copy("");
+    write(&pc.phone, "Phare.md", "téléphone");
+    write(&pc.vault, "Phare.md", "coffre");
+    assert_eq!(pc.sync_later().conflicts, 1);
+    assert_eq!(read(&pc.phone, "Phare.md"), "téléphone");
+    assert_eq!(read(&pc.vault, "Phare.md"), "coffre");
+    pc.library
+        .resolve_conflict(&id, ConflictChoice::Other, pc.now)
+        .unwrap();
+    pc.sync();
+    assert_eq!(files(&pc.phone).len() + files(&pc.vault).len(), 1);
+    let history = pc.library.history(&id).unwrap();
+    let kept = pc.text(&id);
+    for text in ["téléphone", "coffre"] {
+        assert!(kept == text || history.iter().any(|h| h.text == text));
+    }
+}
+
+#[test]
+fn a_change_made_during_the_move_is_not_lost() {
+    let (mut pc, folder) = with_sparks();
+    let id = pc.note_on_phone("Idée", "un");
+    pc.library
+        .set_folder_rule(&id, &folder, true, pc.now)
+        .unwrap();
+    // Le téléphone écrit juste avant la synchronisation.
+    write(&pc.phone, "Idée.md", "deux");
+    pc.sync();
+    assert_eq!(read(&pc.vault, "Inbox/Idée.md"), "deux");
+    assert!(files(&pc.phone).is_empty());
+    assert_eq!(pc.only_note(), id);
+}
+
+#[test]
+fn an_unplugged_destination_removes_nothing() {
+    let (mut pc, folder) = with_sparks();
+    let id = pc.note_on_phone("Idée", "un");
+    let away = pc.vault.with_file_name("Débranché");
+    fs::rename(&pc.vault, &away).unwrap();
+    pc.library
+        .set_folder_rule(&id, &folder, true, pc.now)
+        .unwrap();
+    pc.library
+        .create_note("Neuve", "#ecriture", pc.now)
+        .unwrap();
+    pc.sync_later();
+    assert_eq!(files(&pc.phone), ["Idée.md"]);
+    assert_eq!(
+        pc.library.attach(&id, &folder, pc.now),
+        Err(Error::FolderUnavailable)
+    );
+    assert_eq!(files(&pc.phone), ["Idée.md"]);
+
+    fs::rename(&away, &pc.vault).unwrap();
+    pc.sync();
+    assert!(files(&pc.phone).is_empty());
+    assert_eq!(files(&pc.vault.join("Inbox")), ["Idée.md", "Neuve.md"]);
+
+    // Même prudence au retour, si le téléphone n'est pas là.
+    let away = pc.phone.with_file_name("Débranché");
+    fs::rename(&pc.phone, &away).unwrap();
+    pc.library
+        .set_folder_rule(&id, &folder, false, pc.now)
+        .unwrap();
+    pc.sync_later();
+    assert_eq!(files(&pc.vault.join("Inbox")).len(), 2);
+    fs::rename(&away, &pc.phone).unwrap();
+    pc.sync();
+    assert_eq!(files(&pc.phone), ["Idée.md"]);
+}
+
+#[test]
+fn a_note_sorted_in_obsidian_stays_where_it_was_put() {
+    let (mut pc, folder, id) = moved_by_the_rule();
+    fs::create_dir(pc.vault.join("Roman")).unwrap();
+    fs::rename(
+        pc.vault.join("Inbox/Idée.md"),
+        pc.vault.join("Roman/Idée.md"),
+    )
+    .unwrap();
+    pc.sync_later();
+    assert_eq!(files(&pc.vault.join("Roman")), ["Idée.md"]);
+    let note = pc.library.note(&id).unwrap();
+    assert_eq!(note.link(&folder).unwrap().at.path, "Roman/Idée.md");
+
+    // Remise à la main sur le téléphone, tag compris : elle y reste.
+    fs::rename(pc.vault.join("Roman/Idée.md"), pc.phone.join("Idée.md")).unwrap();
+    pc.sync_later();
+    assert_eq!(files(&pc.phone), ["Idée.md"]);
+    assert!(files(&pc.vault.join("Inbox")).is_empty());
+}
+
+#[test]
+fn a_receive_only_phone_folder_keeps_its_file() {
+    let (mut pc, folder) = with_sparks();
+    let id = pc.note_on_phone("Idée", "un");
+    pc.library
+        .set_phone_folder(pc.phone.clone(), Direction::FolderToApp)
+        .unwrap();
+    pc.library
+        .set_folder_rule(&id, &folder, true, pc.now)
+        .unwrap();
+    pc.sync_later();
+    assert_eq!(files(&pc.phone), ["Idée.md"]);
+    assert!(files(&pc.vault.join("Inbox")).is_empty());
+}
+
+#[test]
+fn the_box_reads_and_sets_the_tag() {
+    let (mut pc, folder) = with_sparks();
+    let id = pc.library.create_note("Idée", "un", pc.now).unwrap();
+    let state = |pc: &Computer| {
+        let rules = pc.library.folder_rules(&id).unwrap();
+        assert_eq!((rules.len(), rules[0].tag.as_str()), (1, "ecriture"));
+        rules[0].state
+    };
+    assert_eq!(state(&pc), RuleState::Off);
+    for _ in 0..2 {
+        pc.library
+            .set_folder_rule(&id, &folder, true, pc.now)
+            .unwrap();
+    }
+    assert_eq!(state(&pc), RuleState::Field);
+    assert_eq!(pc.library.note(&id).unwrap().tags, ["ecriture"]);
+    pc.library
+        .set_folder_rule(&id, &folder, false, pc.now)
+        .unwrap();
+    assert_eq!(state(&pc), RuleState::Off);
+    pc.edit(&id, "un #Écriture/mer");
+    assert_eq!(state(&pc), RuleState::Text);
+}
+
+#[test]
+fn another_computer_follows_a_move_and_can_undo_it() {
+    let (mut desk, folder) = with_sparks();
+    let id = desk.note_on_phone("Idée", "un");
+    // Le portable n'a ni le coffre ni la règle.
+    let mut laptop = Computer::sharing(&desk);
+    laptop.now = desk.now;
+    laptop.sync();
+    desk.library
+        .set_folder_rule(&id, &folder, true, desk.now)
+        .unwrap();
+    desk.sync();
+    laptop.sync_later();
+    assert_eq!(laptop.only_note(), id);
+    assert!(files(&desk.phone).is_empty(), "le portable n'y touche pas");
+
+    // Le téléphone recrée le fichier : le portable ne crée pas de doublon.
+    write(&desk.phone, "Idée.md", "un");
+    laptop.sync();
+    assert_eq!(laptop.only_note(), id);
+    desk.now = laptop.now;
+    desk.sync();
+    assert!(files(&desk.phone).is_empty());
+    laptop.sync_later();
+    assert!(laptop.library.note(&id).unwrap().is_live());
+
+    // Tag retiré sur le portable : l'ordinateur du coffre ramène la note.
+    laptop.library.set_tags(&id, vec![], laptop.now).unwrap();
+    laptop.sync();
+    desk.now = laptop.now;
+    desk.sync();
+    laptop.sync_later();
+    assert_eq!(files(&desk.phone), ["Idée.md"]);
+    assert!(files(&desk.vault.join("Inbox")).is_empty());
+    assert_eq!((desk.only_note(), laptop.only_note()), (id.clone(), id));
 }
 
 #[test]
@@ -661,6 +1053,36 @@ fn a_missing_rule_folder_does_not_send_the_note_to_the_phone() {
     pc.sync();
     assert_eq!(files(&pc.vault), ["Idée.md"]);
     assert!(files(&pc.phone).is_empty());
+}
+
+#[test]
+fn a_new_note_leaves_after_a_stay_in_the_trash() {
+    let mut pc = Computer::new();
+    let id = pc.library.create_note("Idée", "x", pc.now).unwrap();
+    pc.library.trash(&id, pc.now).unwrap();
+    pc.sync_later();
+    assert!(files(&pc.phone).is_empty());
+    pc.library.restore(&id, pc.now).unwrap();
+    pc.sync();
+    assert_eq!(files(&pc.phone), ["Idée.md"]);
+}
+
+#[test]
+fn a_color_is_shared_without_touching_the_files() {
+    let mut pc = Computer::new();
+    let id = pc.note_on_phone("Phare", "un");
+    let before = fs::metadata(pc.phone.join("Phare.md")).unwrap().modified();
+    let mut other = Computer::sharing(&pc);
+    other.now = pc.now;
+    other.sync();
+    pc.library.set_color(&id, NoteColor::Teal, pc.now).unwrap();
+    assert_eq!(pc.sync().sent, 0);
+    let after = fs::metadata(pc.phone.join("Phare.md")).unwrap().modified();
+    assert_eq!(before.unwrap(), after.unwrap());
+    other.sync();
+    assert_eq!(other.library.note(&id).unwrap().color, NoteColor::Teal);
+    pc.reopen();
+    assert_eq!(pc.library.note(&id).unwrap().color, NoteColor::Teal);
 }
 
 #[test]
@@ -685,7 +1107,6 @@ fn new_files_arrive_in_the_inbox_and_can_be_sorted() {
     pc.edit(&id, "deux");
     pc.sync();
     assert_eq!(read(&pc.vault, "Projets/Phare.md"), "deux");
-    assert_eq!(read(&pc.phone, "Phare.md"), "deux");
 }
 
 #[test]
@@ -717,7 +1138,7 @@ fn an_inbox_must_stay_visible_and_inside_its_folder() {
 }
 
 #[test]
-fn deleting_here_deletes_every_linked_file() {
+fn deleting_here_deletes_the_obsidian_file() {
     let mut pc = Computer::new();
     let folder = pc.add_vault(FolderInput::default());
     let id = pc.note_on_phone("Phare", "un");
@@ -729,8 +1150,8 @@ fn deleting_here_deletes_every_linked_file() {
     assert_eq!(pc.text(&id), "un");
     pc.library.restore(&id, pc.now).unwrap();
     pc.sync();
-    assert_eq!(read(&pc.phone, "Phare.md"), "un");
     assert_eq!(read(&pc.vault, "Phare.md"), "un");
+    assert!(files(&pc.phone).is_empty());
 }
 
 #[test]
@@ -766,12 +1187,10 @@ fn obsidian_headers_never_reach_the_phone() {
         .set_tags(&id, vec!["roman".into()], pc.now)
         .unwrap();
     pc.library.attach(&id, &folder, pc.now).unwrap();
-    pc.sync();
     assert_eq!(
         read(&pc.vault, "Note.md"),
         "---\ntags:\n  - \"roman\"\n---\n\nun"
     );
-    assert_eq!(read(&pc.phone, "Note.md"), "un");
 
     write(
         &pc.vault,
@@ -779,8 +1198,8 @@ fn obsidian_headers_never_reach_the_phone() {
         "---\nstatut: brouillon\ntags: [roman, perso]\n---\n\ndeux",
     );
     pc.sync();
-    assert_eq!(read(&pc.phone, "Note.md"), "deux");
-    write(&pc.phone, "Note.md", "trois");
+    assert_eq!(pc.text(&id), "deux");
+    pc.edit(&id, "trois");
     pc.sync();
     assert_eq!(
         read(&pc.vault, "Note.md"),
@@ -789,11 +1208,15 @@ fn obsidian_headers_never_reach_the_phone() {
 
     pc.library.set_tags(&id, vec![], pc.now).unwrap();
     pc.sync();
-    assert_eq!(
-        read(&pc.vault, "Note.md"),
-        "---\nstatut: brouillon\ntags:\n  - \"perso\"\n---\n\ntrois"
-    );
+    let whole = "---\nstatut: brouillon\ntags:\n  - \"perso\"\n---\n\ntrois";
+    assert_eq!(read(&pc.vault, "Note.md"), whole);
     assert_eq!(pc.sync().sent, 0);
+
+    // De retour sur le téléphone, l'en-tête reste dans les anciennes versions.
+    pc.library.attach(&id, PHONE_FOLDER, pc.now).unwrap();
+    assert_eq!(read(&pc.phone, "Note.md"), "trois");
+    assert!(files(&pc.vault).is_empty());
+    assert_eq!(pc.library.history(&id).unwrap()[0].text, whole);
 }
 
 #[test]
@@ -898,9 +1321,7 @@ fn a_note_moved_off_the_phone_is_not_deleted_elsewhere() {
     let id = desk.note_on_phone("Note", "un");
     let mut laptop = Computer::sharing(&desk);
     laptop.sync();
-    desk.library
-        .move_from_phone(&id, &folder, desk.now)
-        .unwrap();
+    desk.library.attach(&id, &folder, desk.now).unwrap();
     desk.sync();
     laptop.sync_later();
     assert!(laptop.library.note(&id).unwrap().is_live());
