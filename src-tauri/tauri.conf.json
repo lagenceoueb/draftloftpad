@@ -40,7 +40,8 @@
     ],
     "windows": {
       "nsis": {
-        "languages": ["French", "English"]
+        "languages": ["French", "English"],
+        "installerHooks": "windows/hooks.nsh"
       }
     },
     "linux": {
