@@ -136,7 +136,29 @@ const write = (text, ...p) => {
 const visible = (dir) => fs.readdirSync(dir).filter((n) => !n.startsWith(".")).sort();
 
 let driver;
+let program;
 async function session(root) {
+  if (process.platform === "win32") {
+    // WebView2 garde son propre dossier : le pilote ne trouve pas la fenêtre
+    // s'il lance l'application. On la lance, puis il s'y attache.
+    driver = spawn(native, ["--port=4444"], { stdio: "ignore" });
+    program = spawn(path.resolve(app), [], {
+      stdio: "ignore",
+      env: {
+        ...process.env,
+        DRAFTLOFTPAD_DATA: path.join(root, "donnees"),
+        WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: "--remote-debugging-port=9222",
+      },
+    });
+    const version = await wait("fenêtre", async () => (await fetch("http://127.0.0.1:9222/json/version")).json(), 30000);
+    info("Moteur", version.Browser);
+    const s = await wait("pilote", () => wd("POST", "/session", {
+      capabilities: { alwaysMatch: { browserName: "webview2", "ms:edgeOptions": { debuggerAddress: "127.0.0.1:9222" } } },
+    }), 20000);
+    base = `/session/${s.sessionId}`;
+    await wait("ouverture", () => js(`return document.querySelectorAll("nav button").length>0`), 20000);
+    return;
+  }
   driver = spawn("tauri-driver", native ? ["--native-driver", native] : [], {
     env: { ...process.env, DRAFTLOFTPAD_DATA: path.join(root, "donnees") },
     stdio: "ignore",
@@ -152,6 +174,7 @@ async function quit() {
   try {
     await wd("DELETE", base);
   } catch {}
+  program?.kill();
   driver.kill();
   await sleep(1500);
   if (process.platform === "win32") {
@@ -162,6 +185,14 @@ async function quit() {
     }
     await sleep(1000);
   }
+}
+/** Redimensionne la fenêtre, ou à défaut la surface de la page (WebView2). */
+async function resize(width, height) {
+  if (process.platform !== "win32") return wd("POST", `${base}/window/rect`, { width, height });
+  return wd("POST", `${base}/ms/cdp/execute`, {
+    cmd: "Emulation.setDeviceMetricsOverride",
+    params: { width, height, deviceScaleFactor: 1.5, mobile: false },
+  });
 }
 /** La fenêtre de choix du système ne se pilote pas : la page reçoit le chemin. */
 async function answerPicker(folder) {
@@ -219,7 +250,7 @@ await scenario("accueil", async (root, phone) => {
   await setPhone(phone);
   await axe("accueil");
   for (const [w, h] of [[1200, 800], [1200, 560], [800, 533], [900, 420], [360, 600]]) {
-    await wd("POST", `${base}/window/rect`, { width: w, height: h });
+    await resize(w, h);
     await sleep(500);
     const r = await js(`const s=document.querySelector(".scene"),b=document.querySelector(".status-bar").getBoundingClientRect(),p=document.querySelector(".welcome p");
       const imgs=[...s.querySelectorAll("img")].filter(i=>i.getClientRects().length&&i.getBoundingClientRect().height>1).map(i=>i.getBoundingClientRect());

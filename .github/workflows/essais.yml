@@ -22,14 +22,12 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
       - run: npm ci
       - run: npm run installer
-      - run: cargo install tauri-driver --locked
       - name: Installer comme un utilisateur
         shell: pwsh
         run: |
           $exe = Get-ChildItem target/release/bundle/nsis/*.exe
           Start-Process $exe -ArgumentList '/S' -Wait
           Get-ChildItem "$env:LOCALAPPDATA\draftLoftPad" | Format-Table Name, Length
-          Get-ItemProperty 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}' | Select-Object pv
           & "$env:EDGEWEBDRIVER\msedgedriver.exe" --version
       - name: Essais
         shell: pwsh
