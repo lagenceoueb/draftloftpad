@@ -361,6 +361,9 @@ export class App {
           "Note déplacée. Quillpad la mettra à la corbeille du téléphone.",
         );
       },
+      keepLocal: () => {
+        void this.keepLocal();
+      },
     };
   }
 
@@ -390,6 +393,26 @@ export class App {
       await api.renameNote(note.id, title, renamePhoneFile);
       await this.refresh();
     });
+  }
+
+  private async keepLocal(): Promise<void> {
+    const { note } = this.editor;
+    if (!note) return;
+    const files = note.links.filter((link) => !link.released);
+    if (files.length > 0) {
+      const names = files.map(({ folder, path }) => {
+        const name = this.info?.settings.folders.find(({ id }) => id === folder)?.name ?? folder;
+        return `« ${path} » (${folder === PHONE_FOLDER ? "Téléphone" : name})`;
+      });
+      const onPhone = files.some(({ folder }) => folder === PHONE_FOLDER);
+      const answer = await ask(
+        `Garder « ${note.title || "Sans titre"} » seulement dans draftLoftPad ?`,
+        `La note reste ici. Seront supprimés : ${names.join(", ")}.${onPhone ? " Quillpad mettra sa note à la corbeille du téléphone." : ""} Vos autres ordinateurs la mettront à leur corbeille.`,
+        [["keep", files.length > 1 ? "Supprimer les fichiers" : "Supprimer le fichier"]],
+      );
+      if (answer === null) return;
+    }
+    this.onNote((current) => api.keepLocal(current.id), "Note gardée seulement dans draftLoftPad.");
   }
 
   private async purge(): Promise<void> {

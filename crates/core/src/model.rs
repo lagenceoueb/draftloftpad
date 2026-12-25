@@ -198,6 +198,10 @@ pub struct Note {
     /// La note attend un titre et une pause d'écriture avant son envoi.
     #[serde(default)]
     pub phone_pending: bool,
+    /// L'utilisateur garde la note dans l'application : ni règle ni envoi
+    /// automatique ne lui crée de fichier.
+    #[serde(default)]
+    pub local_only: bool,
     /// Fichiers liés sur cet ordinateur, un par dossier au plus.
     #[serde(default)]
     pub links: Vec<Link>,
@@ -242,6 +246,7 @@ impl Note {
             received: false,
             sync_enabled: true,
             phone_pending: false,
+            local_only: false,
             links: Vec::new(),
             remote_placements: Vec::new(),
             detached_from: Vec::new(),

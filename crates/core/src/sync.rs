@@ -244,7 +244,11 @@ impl Library {
 
     fn adopt_shared(&mut self, shared: &BTreeMap<NoteId, SharedNote>) -> Result<()> {
         for (id, theirs) in shared {
-            let Some(note) = self.notes.get_mut(id).filter(|note| note.is_live()) else {
+            let Some(note) = self
+                .notes
+                .get_mut(id)
+                .filter(|note| note.is_live() && !note.local_only)
+            else {
                 continue;
             };
             let newer = SharedNote::from_note(note)
@@ -649,6 +653,7 @@ impl Library {
             // Une note importée d'une sauvegarde retrouve ainsi son fichier.
             let twin = self.notes.values_mut().find(|note| {
                 note.is_live()
+                    && !note.local_only
                     && !note.links.iter().any(|l| l.at.folder == PHONE_FOLDER)
                     && note.text == body.text
                     && names::file_stem(&note.title) == names::file_stem(&title)
@@ -733,7 +738,7 @@ impl Library {
     fn attach_automatically(&mut self, scans: &Scans, now: Millis) -> Result<()> {
         let mut wanted: BTreeSet<(NoteId, String)> = BTreeSet::new();
         for note in self.notes.values() {
-            if !note.is_live() || !note.sync_enabled || note.conflict.is_some() {
+            if !note.is_live() || !note.sync_enabled || note.local_only || note.conflict.is_some() {
                 continue;
             }
             for folder in &self.settings.folders {

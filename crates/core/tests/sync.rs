@@ -498,6 +498,99 @@ fn moving_refuses_to_lose_a_phone_change() {
     assert_eq!(read(&pc.phone, "Étincelle.md"), "Une idée revue");
 }
 
+// ---- Notes gardées ici ---------------------------------------------------
+
+/// Contenu du dossier du téléphone, fiches cachées comprises.
+fn mentions(dir: &std::path::Path, word: &str) -> bool {
+    fs::read_dir(dir).unwrap().any(|entry| {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            return mentions(&path, word);
+        }
+        path.to_string_lossy().contains(word) || fs::read_to_string(&path).unwrap().contains(word)
+    })
+}
+
+#[test]
+fn a_local_note_writes_nothing_in_shared_folders() {
+    let mut pc = Computer::new();
+    pc.add_vault(FolderInput {
+        rule_tags: vec!["roman".into()],
+        ..FolderInput::default()
+    });
+    let id = pc
+        .library
+        .create_note("Secret", "Rien que moi", pc.now)
+        .unwrap();
+    pc.library.keep_local(&id, pc.now).unwrap();
+    pc.library
+        .set_tags(&id, vec!["roman".into()], pc.now)
+        .unwrap();
+    pc.sync_later();
+    pc.edit(&id, "Rien que moi, revu");
+    pc.reopen();
+    pc.sync_later();
+    assert!(!mentions(&pc.phone, "Secret") && !mentions(&pc.vault, "Secret"));
+    assert_eq!(pc.text(&id), "Rien que moi, revu");
+}
+
+#[test]
+fn a_shared_note_can_become_local_then_shared_again() {
+    let mut pc = Computer::new();
+    let folder = pc.add_vault(FolderInput::default());
+    let id = pc.note_on_phone("Phare", "un");
+    pc.library.attach(&id, &folder, pc.now).unwrap();
+    pc.sync();
+    write(&pc.vault, "Phare.md", "---\nstatut: brouillon\n---\nun");
+    pc.sync();
+
+    pc.library.keep_local(&id, pc.now).unwrap();
+    pc.sync_later();
+    assert!(!mentions(&pc.phone, "Phare") && !mentions(&pc.vault, "Phare"));
+    assert_eq!((pc.only_note(), pc.text(&id)), (id.clone(), "un".into()));
+    let history = pc.library.history(&id).unwrap();
+    assert!(history.iter().any(|h| h.text.contains("statut: brouillon")));
+
+    pc.library.attach(&id, &folder, pc.now).unwrap();
+    pc.sync_later();
+    assert_eq!(read(&pc.vault, "Phare.md"), "un");
+    assert!(files(&pc.phone).is_empty(), "Obsidian seulement");
+}
+
+#[test]
+fn keeping_a_note_here_refuses_to_lose_a_change() {
+    let mut pc = Computer::new();
+    let folder = pc.add_vault(FolderInput::default());
+    let id = pc.note_on_phone("Phare", "un");
+    pc.library.attach(&id, &folder, pc.now).unwrap();
+    pc.sync();
+    write(&pc.vault, "Phare.md", "deux");
+    assert_eq!(pc.library.keep_local(&id, pc.now), Err(Error::FileChanged));
+    assert_eq!(read(&pc.phone, "Phare.md"), "un");
+    assert_eq!(read(&pc.vault, "Phare.md"), "deux");
+}
+
+#[test]
+fn another_computer_does_not_bring_a_local_note_back() {
+    let mut desk = Computer::new();
+    let id = desk.note_on_phone("Phare", "un");
+    let mut laptop = Computer::sharing(&desk);
+    laptop.sync();
+    desk.library.keep_local(&id, desk.now).unwrap();
+    desk.sync();
+    laptop
+        .library
+        .set_pinned(&id, true, laptop.now + LATER)
+        .unwrap();
+    laptop.sync_later();
+    desk.sync_later();
+    laptop.sync_later();
+    desk.sync();
+    assert!(!mentions(&desk.phone, "Phare"));
+    assert_eq!(desk.text(&id), "un");
+    assert_eq!(laptop.library.list(&Filter::Trash, "").len(), 1);
+}
+
 // ---- Rattachement --------------------------------------------------------
 
 #[test]

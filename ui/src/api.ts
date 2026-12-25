@@ -52,6 +52,7 @@ export interface Note {
   modifiedAt: number;
   syncEnabled: boolean;
   phonePending: boolean;
+  localOnly: boolean;
   links: Link[];
   conflict: { source: Placement | null; otherText: string } | null;
   trashedAt: number | null;
@@ -72,6 +73,7 @@ export interface NoteSummary {
   tasks: [done: number, total: number] | null;
   conflict: boolean;
   onPhone: boolean;
+  localOnly: boolean;
   syncEnabled: boolean;
 }
 
@@ -143,6 +145,7 @@ export const api = {
   attach: (id: string, folder: string) => invoke<null>("attach", { id, folder }),
   detach: (id: string, folder: string) => invoke<null>("detach", { id, folder }),
   moveFromPhone: (id: string, folder: string) => invoke<null>("move_from_phone", { id, folder }),
+  keepLocal: (id: string) => invoke<null>("keep_local", { id }),
   trash: (id: string) => invoke<null>("trash_note", { id }),
   restore: (id: string) => invoke<null>("restore_note", { id }),
   purge: (id: string) => invoke<null>("purge_note", { id }),

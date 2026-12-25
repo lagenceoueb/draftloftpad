@@ -87,6 +87,7 @@ pub fn handler() -> impl Fn(Invoke) -> bool + Send + Sync + 'static {
         attach,
         detach,
         move_from_phone,
+        keep_local,
         trash_note,
         restore_note,
         purge_note,
@@ -203,6 +204,11 @@ fn detach(state: State<'_, AppState>, id: &str, folder: &str) -> Result<()> {
 #[tauri::command(async)]
 fn move_from_phone(state: State<'_, AppState>, id: &str, folder: &str) -> Result<()> {
     state.with(|library| library.move_from_phone(id, folder, now()))
+}
+
+#[tauri::command(async)]
+fn keep_local(state: State<'_, AppState>, id: &str) -> Result<()> {
+    state.with(|library| library.keep_local(id, now()))
 }
 
 #[tauri::command(async)]

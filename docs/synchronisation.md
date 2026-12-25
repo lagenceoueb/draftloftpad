@@ -21,6 +21,16 @@ Un disque débranché ou un outil de synchronisation en panne ressemble à un ef
 
 Si vous déplacez vous-même un fichier dans Obsidian vers un dossier suivi, l’application le retrouve et suit le déplacement.
 
+## Garder une note dans l’application seulement
+
+Dans la note, dépliez « Synchronisation », puis cliquez sur « Garder seulement dans draftLoftPad ». La note n’est plus écrite dans aucun dossier, même si une règle correspond à ses tags. Si elle avait des fichiers, l’application vous en donne la liste, puis les supprime avec votre accord. Un fichier modifié entre-temps bloque l’opération, et rien n’est supprimé. Quillpad et vos autres ordinateurs mettent leur copie à la corbeille.
+
+Pour partager la note de nouveau, choisissez un dossier sous « Rattacher à ». Avec un dossier d’Obsidian, elle va dans Obsidian sans passer par le téléphone, sauf si ce dossier contient celui du téléphone ou s’y trouve.
+
+Pour que les nouvelles notes restent dans l’application, décochez « Envoyer les nouvelles notes vers le téléphone » dans les réglages.
+
+Une note gardée ici n’a pas d’autre copie : sauvegardez le dossier de données.
+
 ## Ce que Quillpad ne transmet pas
 
 Quillpad écrit le titre et le texte. Les tags, carnets, couleurs et rappels restent sur le téléphone. draftLoftPad garde ses propres tags et carnets, et les partage entre vos ordinateurs par un dossier caché, `.draftloftpad`, placé dans celui du téléphone. Quillpad ignore ce dossier.

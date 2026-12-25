@@ -19,6 +19,7 @@ const note: Note = {
   modifiedAt: 1_800_000_000_000,
   syncEnabled: true,
   phonePending: false,
+  localOnly: false,
   links: [
     {
       folder: "telephone",
@@ -177,6 +178,17 @@ it("dit quel dossier a été lu quand il ne contient aucune note", async () => {
     );
   });
   await expectAccessible();
+});
+
+it("prévient avant de garder une note seulement ici", async () => {
+  click("Garder seulement dans draftLoftPad");
+  expect(document.querySelector("dialog")?.textContent).toContain("« Le phare.md » (Téléphone)");
+  expect(sent("keep_local")).toEqual([]);
+  await expectAccessible();
+  click("Supprimer le fichier");
+  await vi.waitFor(() => {
+    expect(sent("keep_local")).toEqual([{ id: "a" }]);
+  });
 });
 
 it("présente les deux versions d'un conflit", async () => {

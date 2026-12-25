@@ -41,6 +41,9 @@ pub(crate) struct SharedNote {
 impl SharedNote {
     /// Fiche d'une note, ou `None` si elle n'a aucun fichier à partager.
     pub(crate) fn from_note(note: &Note) -> Option<Self> {
+        if note.local_only {
+            return None;
+        }
         let mut placements: Vec<Placement> = note
             .links
             .iter()

@@ -25,6 +25,7 @@ export interface EditorActions {
   attach: (folder: string) => void;
   detach: (folder: string) => void;
   moveFromPhone: (folder: string) => void;
+  keepLocal: () => void;
 }
 
 export interface EditorContext {
@@ -110,7 +111,15 @@ export class Editor {
     );
     this.region(
       "sync",
-      [note.links, note.syncEnabled, note.phonePending, !note.title, context.folders, readOnly],
+      [
+        note.links,
+        note.syncEnabled,
+        note.phonePending,
+        note.localOnly,
+        !note.title,
+        context.folders,
+        readOnly,
+      ],
       () => (readOnly ? [] : this.sync(note, context.folders)),
     );
   }
@@ -430,7 +439,8 @@ export class Editor {
     };
 
     let state = "Cette note reste sur cet ordinateur.";
-    if (!note.syncEnabled) state = "Synchronisation suspendue. Les fichiers restent en place.";
+    if (note.localOnly) state = "Gardée seulement dans draftLoftPad.";
+    else if (!note.syncEnabled) state = "Synchronisation suspendue. Les fichiers restent en place.";
     else if (links.length > 0) state = `Liée à : ${links.map((l) => nameOf(l.folder)).join(", ")}.`;
     else if (note.phonePending && folders.some((folder) => folder.id === PHONE_FOLDER)) {
       state = note.title
@@ -443,12 +453,14 @@ export class Editor {
         "details",
         {},
         el("summary", {}, `Synchronisation. ${state}`),
-        checkbox(
-          "note-sync",
-          "Synchroniser cette note",
-          note.syncEnabled,
-          this.actions.setSyncEnabled,
-        ),
+        note.localOnly
+          ? null
+          : checkbox(
+              "note-sync",
+              "Synchroniser cette note",
+              note.syncEnabled,
+              this.actions.setSyncEnabled,
+            ),
         rows.length > 0 ? el("ul", { className: "links" }, ...rows) : null,
         chooser(
           "attach-to",
@@ -468,6 +480,13 @@ export class Editor {
               this.actions.moveFromPhone,
             )
           : null,
+        note.localOnly
+          ? el(
+              "p",
+              {},
+              "Elle n’est écrite dans aucun dossier partagé. Rattachez-la à un dossier pour la partager.",
+            )
+          : button("Garder seulement dans draftLoftPad", this.actions.keepLocal),
       ),
     ];
   }

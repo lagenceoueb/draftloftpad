@@ -57,6 +57,8 @@ pub struct NoteSummary {
     pub conflict: bool,
     /// Présente dans le dossier du téléphone.
     pub on_phone: bool,
+    /// Gardée dans l'application seulement.
+    pub local_only: bool,
     /// Participe à la synchronisation.
     pub sync_enabled: bool,
 }
@@ -212,6 +214,7 @@ fn summarize(note: &Note) -> NoteSummary {
         tasks: text::task_progress(&note.text),
         conflict: note.conflict.is_some(),
         on_phone: note.link(crate::model::PHONE_FOLDER).is_some(),
+        local_only: note.local_only,
         sync_enabled: note.sync_enabled,
     }
 }
