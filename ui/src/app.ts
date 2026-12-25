@@ -201,7 +201,9 @@ export class App {
     else byId("notes").removeAttribute("tabindex");
     const list = byId("notes-list");
     const active = document.activeElement;
-    const focused = active && list.contains(active) ? active.getAttribute("data-note") : null;
+    const row = active && list.contains(active) ? active.closest("li") : null;
+    const focused = row?.querySelector("[data-note]")?.getAttribute("data-note");
+    const onPicker = Boolean(active?.closest(".picker"));
     list.replaceChildren(
       renderNoteList(
         notes,
@@ -214,9 +216,22 @@ export class App {
         (id) => {
           this.open(id);
         },
+        (id, color) => {
+          void this.run(async () => {
+            await this.flush();
+            await api.setColor(id, color);
+            await this.refresh();
+            this.status("Couleur enregistrée.");
+          });
+        },
       ),
     );
-    if (focused) this.card(focused)?.focus();
+    if (!focused) return;
+    const card = this.card(focused);
+    const toggle = onPicker
+      ? card?.parentElement?.querySelector<HTMLElement>("button.picker-toggle")
+      : null;
+    (toggle ?? card)?.focus();
   }
 
   private async refreshNote(notebooks: NavCount[]): Promise<void> {

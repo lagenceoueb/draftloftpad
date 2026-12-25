@@ -394,6 +394,32 @@ it("change la couleur de la note", async () => {
   expect(sent("set_color")).toEqual([{ id: "a", color: "teal" }]);
 });
 
+it("change la couleur depuis la liste, sans ouvrir la note", async () => {
+  click("Retour aux notes");
+  await vi.waitFor(() => {
+    expect(isHidden("#editor")).toBe(true);
+  });
+  const picker = () => document.querySelector<HTMLElement>("#notes-list .picker-toggle");
+  picker()?.click();
+  expect(picker()?.getAttribute("aria-expanded")).toBe("true");
+  expect(document.activeElement?.getAttribute("data-color")).toBe("default");
+  await expectAccessible();
+  document
+    .querySelector(".picker-panel button")
+    ?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  expect(document.querySelector(".picker-panel")).toBeNull();
+  expect(document.activeElement).toBe(picker());
+
+  picker()?.click();
+  document.querySelector<HTMLElement>('.picker-panel [data-color="teal"]')?.click();
+  current.color = "teal";
+  await vi.waitFor(() => {
+    expect(document.querySelector<HTMLElement>("#notes-list li")?.dataset.color).toBe("teal");
+  });
+  expect(sent("set_color")).toEqual([{ id: "a", color: "teal" }]);
+  expect(document.activeElement).toBe(picker());
+});
+
 it("envoie la note vers un dossier avec une case à cocher", async () => {
   const box = () => document.querySelector<HTMLInputElement>("#send-romans");
   expect(box()?.labels?.[0]?.textContent).toBe("Envoyer vers Romans (#ecriture)");
