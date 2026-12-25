@@ -266,3 +266,10 @@ it("propose les tags connus dans la règle d'un dossier", () => {
   input.dispatchEvent(new Event("input"));
   expect(options()).toEqual(["essai, roman"]);
 });
+
+it("illustre le menu sans rien ajouter à lire", () => {
+  const images = [...document.querySelectorAll<HTMLImageElement>("img")];
+  expect(images.length).toBeGreaterThan(5);
+  expect(images.filter((image) => image.getAttribute("alt") !== "")).toEqual([]);
+  expect(document.querySelector("h1")?.textContent.trim()).toBe("draftLoftPad");
+});

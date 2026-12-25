@@ -3,6 +3,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 
 import { PHONE_FOLDER, type ConflictChoice, type Direction, type Folder, type Note } from "./api";
 import { button, checkbox, el, field, select, splitLabels } from "./dom";
+import { crayon, drawing, machine, plume } from "./drawings";
 import { renderMarkdown } from "./markdown";
 import { DIRECTIONS, formatDate } from "./messages";
 import { formatTasks, parseTasks, type Task } from "./tasks";
@@ -96,7 +97,12 @@ export class Editor {
     this.note = note;
     if (!note) {
       this.root.replaceChildren(
-        el("p", { className: "empty" }, "Choisissez une note dans la liste, ou créez-en une."),
+        el(
+          "div",
+          { className: "welcome" },
+          el("div", { className: "scene" }, drawing(machine, 220), drawing(crayon, 130)),
+          el("p", {}, "Choisissez une note dans la liste, ou créez-en une."),
+        ),
       );
       this.keys.clear();
       return;
@@ -190,7 +196,7 @@ export class Editor {
           ];
     return [
       el("h2", { className: "visually-hidden" }, note.title || "Sans titre"),
-      field("Titre", title),
+      el("div", { className: "note-head" }, field("Titre", title), drawing(plume, 88)),
       el("div", { className: "actions" }, ...buttons),
       note.trashedAt !== null
         ? el(
