@@ -1,14 +1,25 @@
 /** Liste des notes de la vue ouverte. */
-import type { Filter, NoteSummary } from "./api";
+import type { Filter, Folder, NoteSummary } from "./api";
 import { el } from "./dom";
 import { formatDate } from "./messages";
 import { DRAG_TYPE } from "./navigation";
 
-function emptyMessage(filter: Filter, search: string): string {
+/** Dit quel dossier a été lu : une liste vide vient souvent d’un mauvais choix. */
+function noNotesMessage(phone: Folder | undefined): string {
+  if (!phone) {
+    return "Aucune note pour l’instant. Créez-en une, ou choisissez le dossier de Quillpad dans les réglages.";
+  }
+  if (phone.direction === "appToFolder") {
+    return `Aucune note pour l’instant. Le dossier « ${phone.path} » reçoit vos notes, sans être lu : son sens se change dans les réglages.`;
+  }
+  return `Aucune note trouvée dans « ${phone.path} ». L’application y lit les fichiers .md et .txt, à la racine et dans un niveau de sous-dossiers. Vérifiez que vos notes s’y trouvent, puis synchronisez.`;
+}
+
+function emptyMessage(filter: Filter, search: string, phone: Folder | undefined): string {
   if (search.trim()) return "Aucune note ne contient tous ces mots. Essayez avec moins de mots.";
   switch (filter.kind) {
     case "all":
-      return "Aucune note pour l’instant. Créez-en une, ou choisissez le dossier de Quillpad dans les réglages.";
+      return noNotesMessage(phone);
     case "archived":
       return "Aucune note archivée. Archivez une note pour la sortir de la liste sans l’effacer.";
     case "trash":
@@ -36,11 +47,16 @@ function details(note: NoteSummary): string {
 
 export function renderNoteList(
   notes: readonly NoteSummary[],
-  view: { filter: Filter; search: string; currentId: string | null },
+  view: {
+    filter: Filter;
+    search: string;
+    currentId: string | null;
+    phone: Folder | undefined;
+  },
   open: (id: string) => void,
 ): HTMLElement {
   if (notes.length === 0) {
-    return el("p", { className: "empty" }, emptyMessage(view.filter, view.search));
+    return el("p", { className: "empty" }, emptyMessage(view.filter, view.search, view.phone));
   }
   return el(
     "ul",

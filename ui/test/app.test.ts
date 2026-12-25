@@ -52,6 +52,7 @@ const folder = {
 let calls: { command: string; args: unknown }[] = [];
 let current: Note;
 let syncReport: SyncReport;
+let empty: boolean;
 
 function answer(command: string, args: unknown): unknown {
   calls.push({ command, args });
@@ -80,6 +81,7 @@ function answer(command: string, args: unknown): unknown {
         folders: [{ name: "telephone", count: 1 }],
       };
     case "list_notes":
+      if (empty) return [];
       return [{ ...current, excerpt: current.text, tasks: null, conflict: false, onPhone: true }];
     case "get_note":
       return structuredClone(current);
@@ -114,6 +116,7 @@ beforeEach(async () => {
   calls = [];
   current = structuredClone(note);
   syncReport = report;
+  empty = false;
   const page = new DOMParser().parseFromString(readFileSync("ui/index.html", "utf8"), "text/html");
   document.documentElement.lang = page.documentElement.lang;
   document.body.innerHTML = page.body.innerHTML;
@@ -163,6 +166,17 @@ it("demande avant de renommer le fichier du téléphone", async () => {
   await vi.waitFor(() => {
     expect(sent("rename_note")).toEqual([{ id: "a", title: "La jetée", renamePhoneFile: false }]);
   });
+});
+
+it("dit quel dossier a été lu quand il ne contient aucune note", async () => {
+  empty = true;
+  click("Synchroniser");
+  await vi.waitFor(() => {
+    expect(document.querySelector("#notes-list")?.textContent).toContain(
+      "Aucune note trouvée dans « /q »",
+    );
+  });
+  await expectAccessible();
 });
 
 it("présente les deux versions d'un conflit", async () => {

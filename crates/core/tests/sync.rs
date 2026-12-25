@@ -29,6 +29,23 @@ fn a_phone_note_reaches_the_computer() {
     assert!(titles.contains(&"L’été".to_owned()) && titles.contains(&"Autre".to_owned()));
 }
 
+/// Premier essai sous Windows : un dossier au nom composé et un seul fichier,
+/// enregistré par le Bloc-notes.
+#[test]
+fn a_notepad_file_reaches_the_computer() {
+    let mut pc = Computer::new();
+    let folder = pc.phone.with_file_name("Essai draftLoftPad");
+    write(&folder, "Phare.txt", "Un gardien\r\nUne lampe\r\n");
+    pc.library
+        .set_phone_folder(folder.clone(), Direction::Both)
+        .unwrap();
+    let report = pc.sync();
+    assert_eq!((report.created, report.notices.len()), (1, 0));
+    let id = pc.only_note();
+    assert_eq!(pc.library.note(&id).unwrap().title, "Phare");
+    assert_eq!(read(&folder, "Phare.txt"), "Un gardien\r\nUne lampe\r\n");
+}
+
 #[test]
 fn a_new_note_waits_for_a_title_and_a_pause() {
     let mut pc = Computer::new();
