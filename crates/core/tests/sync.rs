@@ -770,6 +770,14 @@ fn a_file_recreated_by_the_phone_is_not_a_second_note() {
     assert_eq!(read(&inbox, "Idée.md"), "Un phare\nUne lampe\nUn chien");
     assert!(files(&pc.phone).is_empty());
 
+    // Une courte note complétée se reconnaît aussi.
+    pc.edit(&id, "Un chien");
+    pc.sync();
+    write(&pc.phone, "Idée.md", "Un chien\nnoir");
+    assert_eq!(pc.sync().conflicts, 0);
+    assert_eq!(read(&inbox, "Idée.md"), "Un chien\nnoir");
+    assert!(files(&pc.phone).is_empty());
+
     // Modifié des deux côtés : les deux textes sont gardés.
     pc.edit(&id, "Un phare\nUne lampe\nUn chat");
     write(&pc.phone, "Idée.md", "Un phare\nUne lampe\nUn marin");
