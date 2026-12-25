@@ -22,7 +22,7 @@ Windows et macOS vérifient la signature des applications, un certificat payant 
 
 ## macOS
 
-Nous n’avons pas encore essayé cette version sur un Mac. Ces étapes viennent de la documentation d’Apple.
+Nous avons ouvert l’application sur des Mac de test, sans l’avertissement du premier lancement. Les étapes 2 et 3 viennent de la documentation d’Apple.
 
 1. Ouvrez le fichier `draftLoftPad_0.2.0_universal.dmg` et glissez l’application dans « Applications ».
 2. Lancez-la. macOS refuse de l’ouvrir : fermez le message.
