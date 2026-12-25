@@ -57,6 +57,7 @@ async function type(id, text) {
   if (text === "") return;
   await wait(`saisie #${id}`, async () => {
     const e = await find(`//*[@id="${id}"]`);
+    await js(`document.getElementById(arguments[0]).scrollIntoView({block:"center"})`, id);
     await wd("POST", `${base}/element/${e}/clear`, {});
     await wd("POST", `${base}/element/${e}/value`, { text });
     return true;
@@ -137,7 +138,14 @@ const visible = (dir) => fs.readdirSync(dir).filter((n) => !n.startsWith(".")).s
 
 let driver;
 let program;
+/** Affichage en liste : la liste reste visible à côté de la note ouverte. */
 async function session(root) {
+  await launch(root);
+  await js(`localStorage.setItem("affichage","liste");location.reload()`);
+  await sleep(1000);
+  await wait("rechargement", () => js(`return document.querySelectorAll("nav button").length>0`), 20000);
+}
+async function launch(root) {
   if (process.platform === "win32") {
     // WebView2 garde son propre dossier : le pilote ne trouve pas la fenêtre
     // s'il lance l'application. On la lance, puis il s'y attache.
@@ -304,7 +312,7 @@ await scenario("restauration", async (root, phone) => {
   // Ordre 3 : trois clics rapprochés, sans attendre l'affichage.
   await nav("Corbeille");
   await open("Digue.txt");
-  await js(`const b=t=>[...document.querySelectorAll("button")].find(b=>b.textContent===t);b("Restaurer").click();b("Synchroniser").click();
+  await js(`const b=t=>[...document.querySelectorAll("button")].find(b=>b.textContent.trim()===t);b("Restaurer").click();b("Synchroniser").click();
     const i=setInterval(()=>{const c=document.getElementById("note-sync");if(c){clearInterval(i);c.click()}},1)`);
   await sleep(2500);
   check("Clics rapprochés : fichier présent", read(phone, "Digue.txt.md") !== null, await syncState());
@@ -402,9 +410,9 @@ await scenario("locale", async (root, phone) => {
   await sync();
   check("Garder ici : aucune écriture ensuite", visible(phone).length === 0);
   await openSync();
-  await click(btn("Rattacher"));
-  await wait("rattachée", () => read(phone, "Brouillon.md") !== null);
-  check("Rattacher : fichier complet", read(phone, "Brouillon.md") === "Première ligne\nDeuxième ligne", JSON.stringify(read(phone, "Brouillon.md")));
+  await click(btn("Déplacer"));
+  await wait("déplacée", () => read(phone, "Brouillon.md") !== null);
+  check("Déplacer : fichier complet", read(phone, "Brouillon.md") === "Première ligne\nDeuxième ligne", JSON.stringify(read(phone, "Brouillon.md")));
   info("État affiché", await syncState());
 });
 
@@ -427,7 +435,23 @@ await scenario("tags", async (root, phone) => {
   check("#ecriture : pas dans Quillpad", !visible(phone).includes("Idée.md"), visible(phone).join(", "));
   check("Sans tag : dans Quillpad", read(phone, "Courses.md") === "Du pain");
   check("Sans tag : pas dans Étincelles", !visible(sparks).includes("Courses.md"));
-  check("Note du téléphone avec #Écriture : original et copie", visible(phone).includes("Du téléphone.md") && visible(sparks).includes("Du téléphone.md"));
+  check("Première fois : la note reste sur le téléphone, une question est posée", visible(phone).includes("Du téléphone.md") && !visible(sparks).includes("Du téléphone.md"));
+  await shot("accord");
+  await axe("accord");
+  await click(btn("Déplacer vers « Étincelles »", '//*[@id="notices"]'));
+  await wait("départ du téléphone", () => !visible(phone).includes("Du téléphone.md"));
+  check("Après accord : un seul fichier, dans Étincelles", read(sparks, "Du téléphone.md") === "Une île #Écriture");
+  await sync();
+  check("Après accord : la question ne revient pas", (await js(`return document.getElementById("notices").textContent`)) === "");
+  write("Une île #Écriture\nVue du téléphone", phone, "Du téléphone.md");
+  await sync();
+  await wait("fichier revenu réuni", () => !visible(phone).includes("Du téléphone.md"));
+  check("Fichier recréé par le téléphone : texte repris, pas de seconde note", read(sparks, "Du téléphone.md").includes("Vue du téléphone") && (await list()).filter((n) => n.startsWith("Du téléphone")).length === 1, (await list()).join(" / "));
+  write("Une île", sparks, "Du téléphone.md");
+  await sync();
+  await sleep(31_000);
+  await sync();
+  check("Tag retiré : retour dans Quillpad", read(phone, "Du téléphone.md") === "Une île" && read(sparks, "Du téléphone.md") === null);
   check("Inbox : créé et rempli", read(tech, "Inbox", "Serveur.md") === "Purger le cache #tech");
   check("Coffre entier : anciennes notes ni importées ni modifiées", read(tech, "Projets", "Ancienne.md") === "Ancienne note du coffre" && !(await list()).some((n) => n.startsWith("Ancienne")));
   fs.renameSync(path.join(tech, "Inbox", "Serveur.md"), path.join(tech, "Projets", "Serveur.md"));
@@ -447,6 +471,55 @@ await scenario("tags", async (root, phone) => {
   await axe("réglages");
   await shot("reglages");
   await click(btn("Fermer", "//dialog"));
+});
+
+await scenario("grille", async (root, phone) => {
+  const sparks = path.join(root, "Étincelles");
+  fs.mkdirSync(sparks);
+  for (let i = 1; i <= 8; i++) write(`Texte ${i}\nSuite de la note ${i}`, phone, `Note ${i}.md`);
+  await setPhone(phone);
+  info("Dossier Étincelles", await addFolder("Étincelles", sparks, { tags: "ecriture" }));
+  await sync();
+  await js(`localStorage.setItem("affichage","grille");location.reload()`);
+  await sleep(1000);
+  await wait("grille", async () => (await list()).length === 8);
+  const columns = await js(`return new Set([...document.querySelectorAll("#notes-list li")].map(l=>Math.round(l.getBoundingClientRect().left))).size`);
+  check("Grille : plusieurs colonnes", columns > 1, String(columns));
+  await axe("grille");
+  await shot("grille");
+  await open("Note 1");
+  await shot("grille-note");
+  await axe("note en grille");
+  await click(btn("Changer la couleur...", "//main"));
+  await click(`//dialog//label[@for="color-teal"]`);
+  await axe("couleurs");
+  await click(btn("Fermer", "//dialog"));
+  const before = read(phone, "Note 1.md");
+  await sync();
+  check("Couleur : fichier intact", read(phone, "Note 1.md") === before);
+  await click(btn("Retour aux notes"));
+  check("Couleur : gardée dans la grille", await wait("couleur", () => js(`return [...document.querySelectorAll("#notes-list button")].find(b=>b.querySelector("strong").textContent==="Note 1")?.dataset.color==="teal"`)));
+
+  // La case, sur une note du téléphone : question la première fois.
+  const box = `//input[starts-with(@id,"send-")]`;
+  await open("Note 2");
+  await click(box);
+  await wait("question", () => js(`return document.getElementById("notices").textContent.includes("Étincelles")`));
+  check("Case : rien ne bouge avant l'accord", visible(phone).includes("Note 2.md") && visible(sparks).length === 0);
+  await click(btn("Déplacer vers « Étincelles »", '//*[@id="notices"]'));
+  await wait("déplacement", () => visible(sparks).includes("Note 2.md") && !visible(phone).includes("Note 2.md"));
+  check("Case cochée : un seul fichier, dans Étincelles", true);
+  await sleep(500);
+  await shot("grille-case");
+  await click(box);
+  await wait("retour", () => visible(phone).includes("Note 2.md") && !visible(sparks).includes("Note 2.md"));
+  check("Case décochée : retour dans Quillpad", true);
+  await sleep(500);
+  await click(box);
+  await wait("second départ", () => visible(sparks).includes("Note 2.md") && !visible(phone).includes("Note 2.md"));
+  check("Case cochée de nouveau : départ sans question", (await js(`return document.getElementById("notices").textContent`)) === "");
+  const all = [...visible(phone), ...visible(sparks)];
+  check("Aucun doublon : 8 notes, 8 fichiers", all.length === 8 && new Set(all).size === 8, all.join(", "));
 });
 
 await scenario("nonsync", async (root, phone) => {
