@@ -695,14 +695,21 @@ impl Library {
                 let Ok(Some(body)) = read_file(path, is_phone, &note.text) else {
                     continue;
                 };
+                let extended = !note.text.trim().is_empty() && body.text.contains(note.text.trim());
                 let same = body.text == note.text
+                    || extended
                     || left.base.as_ref() == Some(&text::fingerprint(&body.text))
                     || text::similarity(&note.text, &body.text) >= RENAME_SIMILARITY;
                 // Sur le téléphone, un texte sans rapport passe par un conflit :
                 // l'utilisateur dit s'il s'agit d'une autre note.
                 if same || is_phone {
                     let mut link = Link::new(&left.at.folder, left.at.path.clone());
-                    link.base = left.base.clone().filter(|_| same);
+                    link.base = if extended {
+                        // Le texte actuel y est en entier : rien à trancher.
+                        Some(text::fingerprint(&note.text))
+                    } else {
+                        left.base.clone().filter(|_| same)
+                    };
                     note.links.push(link);
                     note.remote_placements.retain(|at| at != &left.at);
                 }
