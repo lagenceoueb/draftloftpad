@@ -46,6 +46,9 @@ jobs:
       - run: npm run build
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo test --workspace --locked
+      # Le cache rend aussi les paquets de la fois précédente.
+      - run: rm -rf target/release/bundle target/universal-apple-darwin/release/bundle
+        shell: bash
       - run: npm run installer -- ${{ runner.os == 'macOS' && '--target universal-apple-darwin --bundles app,dmg' || '' }}
       # Les mises à jour de macOS passent par l'application archivée, sans le .dmg.
       - if: runner.os == 'macOS'
