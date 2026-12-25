@@ -495,7 +495,7 @@ export class App {
       reload: async () => {
         const info = await api.info();
         this.info = info;
-        void this.sync(false);
+        void this.sync(true);
         return info;
       },
     });
