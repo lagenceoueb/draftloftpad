@@ -129,6 +129,22 @@ export function ask<T extends string>(
   });
 }
 
+/** Échap ferme le nom d'un picto, sans quitter le bouton. Il revient au passage suivant. */
+export function dismissibleTips(root: HTMLElement): void {
+  const pictos = [...root.querySelectorAll<HTMLElement>(".picto")];
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape") return;
+    for (const picto of pictos) picto.classList.add("tip-closed");
+  });
+  for (const picto of pictos) {
+    for (const type of ["pointerenter", "focus"]) {
+      picto.addEventListener(type, () => {
+        picto.classList.remove("tip-closed");
+      });
+    }
+  }
+}
+
 let pointerReleased: Promise<void> = Promise.resolve();
 
 document.addEventListener(
