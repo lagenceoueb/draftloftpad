@@ -243,7 +243,7 @@ export function openSettings(initial: AppInfo, actions: SettingsActions): void {
         el(
           "p",
           {},
-          "Un dossier d’Obsidian ou d’ailleurs, où vos notes auront une copie liée. Les fichiers qui s’y trouvent déjà ne sont ni importés ni modifiés : pour voir des notes existantes, choisissez leur dossier dans la partie « Téléphone ».",
+          "Un dossier d’Obsidian ou d’ailleurs, où ranger certaines notes à la place du téléphone. Les fichiers qui s’y trouvent déjà ne sont ni importés ni modifiés : pour voir des notes existantes, choisissez leur dossier dans la partie « Téléphone ».",
         ),
         ...folders.map(folderForm),
         folderForm(null, folders.length),

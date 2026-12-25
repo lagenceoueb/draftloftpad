@@ -165,6 +165,9 @@ pub struct AppliedRule {
     /// Le nom est celui d'un carnet.
     #[serde(default)]
     pub notebook: bool,
+    /// Le tag était écrit dans le texte, donc peut-être en cours de saisie.
+    #[serde(default)]
+    pub typed: bool,
 }
 
 /// Emplacement que la note a quitté. Un fichier qui y revient est le sien.

@@ -688,6 +688,8 @@ fn a_tag_in_the_text_chooses_the_folder() {
 #[test]
 fn a_removed_tag_brings_the_note_back_to_the_phone() {
     let (mut pc, folder, id) = moved_by_the_rule();
+    // Texte tout juste modifié : la case agit sans attendre la pause.
+    pc.edit(&id, "Un phare\nUne lampe");
     pc.library
         .set_folder_rule(&id, &folder, false, pc.now)
         .unwrap();
