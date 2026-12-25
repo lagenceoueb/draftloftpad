@@ -444,6 +444,7 @@ impl Library {
         let note = self.note_mut(id)?;
         note.detached_from.retain(|other| other != folder);
         note.phone_pending &= folder != PHONE_FOLDER;
+        note.local_only = false;
         note.touch(now);
         self.save(id)
     }
@@ -519,6 +520,53 @@ impl Library {
             note.links.retain(|link| link.at.folder != PHONE_FOLDER);
             note.remote_placements
                 .retain(|at| at.folder != PHONE_FOLDER);
+        })
+    }
+
+    /// Garde la note dans l'application seulement : ses fichiers sont
+    /// supprimés et plus rien ne lui en crée, jusqu'au prochain rattachement.
+    ///
+    /// Tous les fichiers sont relus d'abord. Si l'un d'eux contient un texte
+    /// que la note n'a pas repris, aucun n'est supprimé.
+    pub fn keep_local(&mut self, id: &str, now: Millis) -> Result<()> {
+        let note = self.note(id)?;
+        if !note.is_live() {
+            return Err(Error::NoteNotFound);
+        }
+        if note.conflict.is_some() {
+            return Err(Error::ConflictPending);
+        }
+        let ours = text::fingerprint(&note.text);
+        let mut bodies = Vec::new();
+        for link in note.links.iter().filter(|link| !link.released) {
+            if !self.direction(id, &link.at.folder)?.writes() {
+                return Err(Error::FolderReceiveOnly);
+            }
+            let Some(body) = self.read_body(note, link)? else {
+                continue;
+            };
+            let theirs = text::fingerprint(&body.text);
+            if theirs != ours && link.base.as_ref() != Some(&theirs) {
+                return Err(Error::FileChanged);
+            }
+            bodies.push(body);
+        }
+        for body in &bodies {
+            // L'en-tête d'Obsidian n'est pas dans la note : on le met de côté.
+            if let Some(header) = &body.header {
+                let whole = format!("{header}{}", body.text);
+                self.storage.push_history(id, &whole, now)?;
+            }
+        }
+        for body in &bodies {
+            fsio::remove(&body.path)?;
+        }
+        self.update_meta(id, now, |note| {
+            note.local_only = true;
+            note.phone_pending = false;
+            note.sync_enabled = true;
+            note.links.retain(|link| link.released);
+            note.remote_placements.clear();
         })
     }
 
@@ -632,7 +680,11 @@ impl Library {
                 let title = format!("{} (autre version)", source.title);
                 let (tags, notebook) = (source.tags.clone(), source.notebook.clone());
                 let copy = self.create_note(&title, &other, now)?;
-                self.note_mut(&copy)?.received = true;
+                let local_only = self.note(id)?.local_only;
+                let created = self.note_mut(&copy)?;
+                created.received = true;
+                created.local_only = local_only;
+                created.phone_pending &= !local_only;
                 self.set_tags(&copy, tags, now)?;
                 self.set_notebook(&copy, notebook.as_deref(), now)?;
                 Some(copy)

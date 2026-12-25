@@ -76,7 +76,7 @@ fn play(seed: u64) {
             .collect();
         serial += 1;
         let fresh = format!("graine {seed}, texte {serial}");
-        match dice.roll(12) {
+        match dice.roll(13) {
             0 => {
                 let title = format!("Note {serial}");
                 let id = pc.library.create_note(&title, &fresh, pc.now).unwrap();
@@ -134,6 +134,11 @@ fn play(seed: u64) {
                 }
             }
             10 => {
+                if let Some(id) = dice.pick(&ids) {
+                    let _ = pc.library.keep_local(&id, pc.now);
+                }
+            }
+            11 => {
                 if let Some(id) = dice.pick(&ids) {
                     let choice = [
                         ConflictChoice::Current,

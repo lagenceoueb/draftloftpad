@@ -39,6 +39,7 @@ function details(note: NoteSummary): string {
     note.conflict && "deux versions à trancher",
     note.pinned && "épinglée",
     note.tasks && `${note.tasks[0]} sur ${note.tasks[1]} faites`,
+    note.localOnly && "seulement ici",
     note.onPhone && (note.syncEnabled ? "sur le téléphone" : "synchronisation suspendue"),
   ]
     .filter(Boolean)
