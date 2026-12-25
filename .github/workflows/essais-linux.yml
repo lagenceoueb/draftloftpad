@@ -1,0 +1,67 @@
+name: Essais Linux
+
+# Branche temporaire : installe le paquet sur des systèmes neufs et l'essaie.
+on:
+  push:
+    branches: [essais-linux]
+
+permissions:
+  contents: read
+
+jobs:
+  paquet:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: rustup update stable --no-self-update && rustup default stable
+      - run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+      - run: npm ci
+      - run: npm run installer
+      - run: cargo install tauri-driver --locked --root pilote
+      - run: mkdir envoi && cp target/release/bundle/deb/*.deb pilote/bin/tauri-driver essais/essais.mjs node_modules/axe-core/axe.min.js envoi/
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: draftLoftPad-Linux
+          path: envoi
+          retention-days: 30
+
+  essais:
+    needs: paquet
+    strategy:
+      fail-fast: false
+      matrix:
+        systeme: ["debian:12", "debian:13", "ubuntu:22.04", "ubuntu:24.04"]
+    runs-on: ubuntu-latest
+    container: ${{ matrix.systeme }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+      - run: gh --version || true
+      - uses: actions/download-artifact@v7
+        with:
+          name: draftLoftPad-Linux
+          path: envoi
+      - name: Installer comme un utilisateur
+        run: |
+          apt-get update
+          apt-get install -y ./envoi/*.deb
+          dpkg -s draft-loft-pad | grep -E 'Status|Version'
+          dpkg -s libwebkit2gtk-4.1-0 | grep Version
+          apt-get install -y webkit2gtk-driver xvfb xauth dbus
+      - name: Essais
+        run: |
+          chmod +x envoi/tauri-driver
+          export PATH="$PWD/envoi:$PATH" AXE="$PWD/envoi/axe.min.js" LANG=C.UTF-8 WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1
+          dbus-run-session -- xvfb-run -a -s "-screen 0 1600x1200x24" node envoi/essais.mjs /usr/bin/draftloftpad resultats 2>&1 | grep -E "^(OK|ECHEC|INFO|==)|réussis"
+          grep -q '"ok": true' resultats/resultats.json && ! grep -q '"ok": false' resultats/resultats.json
+      - name: Désinstaller
+        if: always()
+        run: apt-get remove -y draft-loft-pad && ! test -e /usr/bin/draftloftpad
