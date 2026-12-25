@@ -29,7 +29,7 @@ Windows et macOS vérifient la signature des applications, un certificat payant 
 ## Premier réglage
 
 1. Copiez quelques notes sans valeur dans un dossier d’essai.
-2. Dans l’application, ouvrez « Réglages », puis « Choisir le dossier... » dans la partie « Téléphone ».
+2. Dans l’application, ouvrez « Réglages », puis « Choisir le dossier du téléphone... ».
 3. Fermez les réglages. Vos notes apparaissent dans la liste.
 4. Si vous avez une sauvegarde zip de Quillpad, importez-la depuis les réglages : elle apporte les carnets et les tags.
 

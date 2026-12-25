@@ -196,3 +196,15 @@ it("ouvre des réglages accessibles", async () => {
   expect(document.querySelector("dialog")?.textContent).toContain("Autres dossiers");
   await expectAccessible();
 });
+
+it("nomme le dossier concerné sur chaque bouton de choix", () => {
+  click("Réglages");
+  const labels = [...document.querySelectorAll("dialog button")]
+    .map(({ textContent }) => textContent)
+    .filter((label) => label.includes("dossier"));
+  expect(labels).toEqual([
+    "Changer le dossier du téléphone...",
+    "Changer le dossier « Romans »...",
+    "Choisir un autre dossier...",
+  ]);
+});
