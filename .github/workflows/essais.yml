@@ -21,7 +21,17 @@ jobs:
       - run: rustup update stable --no-self-update && rustup default stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
       - run: npm ci
-      - run: npm run installer -- --config essais/conf.json
+      - name: Version suivante, signée avec une clé jetable
+        shell: bash
+        run: |
+          mkdir cle maj
+          npx tauri signer generate --ci -p jetable -w cle/k > /dev/null
+          node essais/preparer.mjs
+          npm run installer -- --config essais/nouveau.json
+          mv target/release/bundle/nsis/*.exe maj/
+          npx tauri signer sign -f cle/k -p jetable --app-version 0.2.1 maj/*.exe > /dev/null
+          ls maj
+      - run: npm run installer -- --config essais/ancien.json
       - name: Installer comme un utilisateur
         shell: pwsh
         run: |
@@ -53,6 +63,7 @@ jobs:
         run: node essais/essais.mjs "$env:LOCALAPPDATA\draftLoftPad\draftloftpad.exe" resultats "$PWD\pilote\msedgedriver.exe"
         env:
           AXE: node_modules/axe-core/axe.min.js
+          MAJ: maj
       - if: always()
         shell: pwsh
         run: Get-Content resultats/resultats.json -Encoding utf8

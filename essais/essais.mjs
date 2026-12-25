@@ -24,6 +24,8 @@ let base = "";
 async function wd(method, url, body) {
   const r = await fetch(`http://127.0.0.1:4444${url}`, {
     method,
+    // Un pilote qui ne répond plus fait échouer l'essai, pas toute la batterie.
+    signal: AbortSignal.timeout(60_000),
     ...(body && { body: JSON.stringify(body), headers: { "content-type": "application/json" } }),
   });
   const { value } = await r.json();
@@ -602,6 +604,98 @@ await scenario("nonsync", async (root, phone) => {
   check("Non synchronisées : pas la note à jour", !rows.some((r) => r.startsWith("À jour")), rows.join(" / "));
   await shot("non-synchronisees");
   await axe("non synchronisées");
+});
+
+/** Mise à jour : un serveur local tient lieu de GitHub, avec une clé jetable. */
+if (process.env.MAJ) await scenario("maj", async (root) => {
+  const { createServer } = await import("node:http");
+  const dir = process.env.MAJ;
+  const name = fs.readdirSync(dir).find((n) => !n.endsWith(".sig"));
+  const file = fs.readFileSync(path.join(dir, name));
+  const signature = read(dir, `${name}.sig`);
+  const key = process.platform === "win32" ? "windows-x86_64" : "linux-x86_64";
+  let answer = null;
+  let damaged = false;
+  let requests = [];
+  const server = createServer((req, res) => {
+    requests.push(`${req.method} ${req.url} ${JSON.stringify(req.headers)}`);
+    if (req.url === "/paquet") {
+      const body = Buffer.from(file);
+      if (damaged) body[body.length - 1] ^= 1;
+      return void res.end(body);
+    }
+    if (!answer) return void res.writeHead(404).end();
+    res.setHeader("content-type", "application/json");
+    res.end(JSON.stringify(answer));
+  }).listen(8123, "127.0.0.1");
+  const offer = (version) => ({ version, notes: "- Première nouveauté\n- Deuxième nouveauté", platforms: { [key]: { url: "http://127.0.0.1:8123/paquet", signature } } });
+  const state = () => js(`return document.querySelector("dialog [role=status]").textContent`);
+  const search = async (expected) => {
+    await click(btn("Mise à jour"));
+    await click(btn("Rechercher une mise à jour"));
+    return wait(expected, async () => (await state()).includes(expected) && state(), 30000);
+  };
+  const credits = await js(`return document.querySelector("footer.credits").textContent.replace(/\\s+/g," ")`);
+  check("Quillpad cité en bas de la fenêtre", credits.includes("Inspiré de Quillpad"), credits);
+  await sleep(2000);
+  check("Aucune requête sans clic", requests.length === 0);
+  await click(btn("Mise à jour"));
+  await shot("maj-1-ouverture");
+  await axe("mise à jour");
+  await click(btn("Fermer", "//dialog"));
+  info("Rien de publié", await search("aucune version"));
+  await click(btn("Fermer", "//dialog"));
+  answer = offer("0.2.0");
+  info("Même version", await search("dernière version"));
+  await click(btn("Fermer", "//dialog"));
+  info("Requête", requests.at(-1));
+  await create("Avant la mise à jour", "Première ligne");
+  answer = offer("0.2.1");
+  await search("0.2.1 est disponible");
+  await shot("maj-2-disponible");
+  await axe("version disponible");
+  if (process.platform !== "win32") {
+    check("Linux : ouvre la page de téléchargement", await js(`return [...document.querySelectorAll("dialog button")].some(b=>b.textContent==="Ouvrir la page de téléchargement")`));
+    server.close();
+    return;
+  }
+  damaged = true;
+  await click(btn("Installer la version 0.2.1"));
+  info("Paquet modifié", await wait("refus", async () => (await state()).includes("signature") && state(), 60000));
+  check("Paquet modifié refusé", true);
+  await click(btn("Fermer", "//dialog"));
+  answer = offer("0.2.2");
+  damaged = false;
+  await search("0.2.2 est disponible");
+  await click(btn("Installer la version 0.2.2"));
+  info("Numéro annoncé différent du numéro signé", await wait("refus", async () => (await state()).includes("signature") && state(), 60000));
+  check("Numéro falsifié refusé", true);
+  await click(btn("Fermer", "//dialog"));
+  answer = offer("0.2.1");
+  const e = await find(`//*[@id="note-text"]`);
+  await js(`const t=document.getElementById("note-text");t.focus();t.setSelectionRange(t.value.length,t.value.length)`);
+  await wd("POST", `${base}/element/${e}/value`, { text: "\uE007Tapé juste avant" });
+  await search("0.2.1 est disponible");
+  await click(btn("Installer la version 0.2.1"));
+  const ps = (c) => execSync(`powershell -NoProfile -Command "${c}"`, { encoding: "utf8" }).trim();
+  const old = program.pid;
+  const fresh = await wait("installation", () => {
+    const v = ps(`(Get-Item '${path.resolve(app)}').VersionInfo.ProductVersion`);
+    const pids = ps(`(Get-Process draftloftpad -ErrorAction SilentlyContinue).Id`).split(/\s+/).filter(Boolean);
+    return v.startsWith("0.2.1") && pids.length && !pids.includes(String(old)) && `${v}, processus ${old} puis ${pids}`;
+  }, 120000);
+  check("Installée puis relancée seule", true, fresh);
+  await sleep(4000);
+  await quit();
+  await session(root);
+  await click(btn("Mise à jour"));
+  const text = await js(`return document.querySelector("dialog").textContent`);
+  check("Nouvelle version en place", text.includes("Version installée : 0.2.1"), text.slice(0, 60));
+  await click(btn("Fermer", "//dialog"));
+  await open("Avant la mise à jour");
+  const kept = await js(`return document.getElementById("note-text").value`);
+  check("Saisie en cours gardée", kept === "Première ligne\nTapé juste avant", JSON.stringify(kept));
+  server.close();
 });
 
 fs.writeFileSync(path.join(out, "resultats.json"), JSON.stringify({ systeme: `${os.type()} ${os.release()}`, results }, null, 1));
