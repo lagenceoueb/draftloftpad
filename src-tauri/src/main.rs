@@ -6,6 +6,7 @@
 // Sous Windows, n'ouvre pas de console derrière la fenêtre.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod closing;
 mod commands;
 mod updates;
 
@@ -32,6 +33,8 @@ fn main() -> ExitCode {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(updates::PendingUpdate::default())
+        .manage(closing::Closing::default())
+        .on_window_event(closing::watch)
         .setup(|app| {
             let data_dir = match std::env::var_os(DATA_DIR_VARIABLE) {
                 Some(path) => std::path::absolute(PathBuf::from(path))?,
