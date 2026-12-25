@@ -26,10 +26,30 @@ pub enum Filter {
     Folder(String),
     /// Notes en conflit.
     Conflicts,
+    /// Notes absentes des dossiers suivis, ou plus à jour qu'eux.
+    NotSynced,
     /// Notes archivées.
     Archived,
     /// Corbeille.
     Trash,
+}
+
+/// Où en est une note vis-à-vis des dossiers suivis.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum SyncState {
+    /// Ses fichiers contiennent son texte, ou aucun dossier n'est suivi.
+    Synced,
+    /// Le texte n'est pas encore écrit dans tous ses fichiers.
+    Waiting,
+    /// Elle attend un titre, qui donnera le nom du fichier.
+    Untitled,
+    /// Sa synchronisation est suspendue.
+    Suspended,
+    /// Gardée dans l'application par choix.
+    Local,
+    /// Aucun fichier, et aucun envoi prévu.
+    Unshared,
 }
 
 /// Ligne de la liste des notes.
@@ -57,10 +77,8 @@ pub struct NoteSummary {
     pub conflict: bool,
     /// Présente dans le dossier du téléphone.
     pub on_phone: bool,
-    /// Gardée dans l'application seulement.
-    pub local_only: bool,
-    /// Participe à la synchronisation.
-    pub sync_enabled: bool,
+    /// État vis-à-vis des dossiers.
+    pub sync: SyncState,
 }
 
 /// Nom et nombre de notes.
@@ -79,6 +97,8 @@ pub struct Navigation {
     pub all: usize,
     /// Notes en conflit.
     pub conflicts: usize,
+    /// Notes absentes des dossiers suivis, ou plus à jour qu'eux.
+    pub not_synced: usize,
     /// Notes archivées.
     pub archived: usize,
     /// Notes à la corbeille.
@@ -102,7 +122,7 @@ impl Library {
         let mut notes: Vec<&Note> = self
             .notes
             .values()
-            .filter(|note| !note.purged && matches_filter(note, filter))
+            .filter(|note| !note.purged && self.matches_filter(note, filter))
             .filter(|note| words.is_empty() || contains_all(note, &words))
             .collect();
         notes.sort_by(|a, b| {
@@ -111,7 +131,7 @@ impl Library {
                 .then(b.modified_at.cmp(&a.modified_at))
                 .then(a.id.cmp(&b.id))
         });
-        notes.into_iter().map(summarize).collect()
+        notes.into_iter().map(|note| self.summarize(note)).collect()
     }
 
     /// Compteurs du menu.
@@ -126,6 +146,7 @@ impl Library {
                 continue;
             }
             nav.conflicts += usize::from(note.conflict.is_some());
+            nav.not_synced += usize::from(self.sync_state(note) != SyncState::Synced);
             if note.archived {
                 nav.archived += 1;
                 continue;
@@ -154,11 +175,86 @@ impl Library {
                 count: self
                     .notes
                     .values()
-                    .filter(|note| matches_filter(note, &Filter::Folder(folder.id.clone())))
+                    .filter(|note| self.matches_filter(note, &Filter::Folder(folder.id.clone())))
                     .count(),
             })
             .collect();
         nav
+    }
+
+    /// Compare la note à ses fichiers, d'après la dernière synchronisation.
+    fn sync_state(&self, note: &Note) -> SyncState {
+        if self.settings.folders.is_empty() {
+            return SyncState::Synced;
+        }
+        if note.local_only {
+            return SyncState::Local;
+        }
+        if !note.sync_enabled {
+            return SyncState::Suspended;
+        }
+        let mut links = note.links.iter().filter(|link| !link.released).peekable();
+        if links.peek().is_none() {
+            return match (note.phone_pending, note.title.is_empty()) {
+                (true, true) => SyncState::Untitled,
+                (true, false) => SyncState::Waiting,
+                (false, _) => SyncState::Unshared,
+            };
+        }
+        let hash = text::fingerprint(&note.text);
+        if links.all(|link| link.base.as_ref() == Some(&hash)) {
+            SyncState::Synced
+        } else {
+            SyncState::Waiting
+        }
+    }
+
+    fn matches_filter(&self, note: &Note, filter: &Filter) -> bool {
+        if !note.is_live() {
+            return *filter == Filter::Trash;
+        }
+        let active = !note.archived;
+        match filter {
+            Filter::All => active,
+            Filter::Notebook(name) => active && note.notebook.as_ref() == Some(name),
+            Filter::Tag(name) => {
+                active
+                    && note
+                        .all_tags()
+                        .iter()
+                        .any(|tag| text::same_label(tag, name))
+            }
+            Filter::Folder(id) => active && note.link(id).is_some(),
+            Filter::Conflicts => note.conflict.is_some(),
+            Filter::NotSynced => self.sync_state(note) != SyncState::Synced,
+            Filter::Archived => note.archived,
+            Filter::Trash => false,
+        }
+    }
+
+    fn summarize(&self, note: &Note) -> NoteSummary {
+        let excerpt = note
+            .text
+            .split_whitespace()
+            .take(EXCERPT_CHARS)
+            .collect::<Vec<_>>()
+            .join(" ")
+            .chars()
+            .take(EXCERPT_CHARS)
+            .collect();
+        NoteSummary {
+            id: note.id.clone(),
+            title: note.title.clone(),
+            excerpt,
+            tags: note.tags.clone(),
+            notebook: note.notebook.clone(),
+            pinned: note.pinned,
+            modified_at: note.modified_at,
+            tasks: text::task_progress(&note.text),
+            conflict: note.conflict.is_some(),
+            on_phone: note.link(crate::model::PHONE_FOLDER).is_some(),
+            sync: self.sync_state(note),
+        }
     }
 }
 
@@ -171,28 +267,6 @@ fn sorted(counts: BTreeMap<String, usize>) -> Vec<NavCount> {
     list
 }
 
-fn matches_filter(note: &Note, filter: &Filter) -> bool {
-    if !note.is_live() {
-        return *filter == Filter::Trash;
-    }
-    let active = !note.archived;
-    match filter {
-        Filter::All => active,
-        Filter::Notebook(name) => active && note.notebook.as_ref() == Some(name),
-        Filter::Tag(name) => {
-            active
-                && note
-                    .all_tags()
-                    .iter()
-                    .any(|tag| text::same_label(tag, name))
-        }
-        Filter::Folder(id) => active && note.link(id).is_some(),
-        Filter::Conflicts => note.conflict.is_some(),
-        Filter::Archived => note.archived,
-        Filter::Trash => false,
-    }
-}
-
 fn contains_all(note: &Note, words: &[&str]) -> bool {
     let haystack = text::fold(&format!(
         "{}\n{}\n{}\n{}",
@@ -202,30 +276,4 @@ fn contains_all(note: &Note, words: &[&str]) -> bool {
         note.notebook.as_deref().unwrap_or_default()
     ));
     words.iter().all(|word| haystack.contains(word))
-}
-
-fn summarize(note: &Note) -> NoteSummary {
-    let excerpt = note
-        .text
-        .split_whitespace()
-        .take(EXCERPT_CHARS)
-        .collect::<Vec<_>>()
-        .join(" ")
-        .chars()
-        .take(EXCERPT_CHARS)
-        .collect();
-    NoteSummary {
-        id: note.id.clone(),
-        title: note.title.clone(),
-        excerpt,
-        tags: note.tags.clone(),
-        notebook: note.notebook.clone(),
-        pinned: note.pinned,
-        modified_at: note.modified_at,
-        tasks: text::task_progress(&note.text),
-        conflict: note.conflict.is_some(),
-        on_phone: note.link(crate::model::PHONE_FOLDER).is_some(),
-        local_only: note.local_only,
-        sync_enabled: note.sync_enabled,
-    }
 }

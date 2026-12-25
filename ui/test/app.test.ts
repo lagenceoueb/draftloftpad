@@ -76,6 +76,7 @@ function answer(command: string, args: unknown): unknown {
       return {
         all: 1,
         conflicts: 0,
+        notSynced: 1,
         archived: 0,
         trash: 0,
         notebooks: [{ name: "Nouvelles", count: 1 }],
@@ -84,7 +85,16 @@ function answer(command: string, args: unknown): unknown {
       };
     case "list_notes":
       if (empty) return [];
-      return [{ ...current, excerpt: current.text, tasks: null, conflict: false, onPhone: true }];
+      return [
+        {
+          ...current,
+          excerpt: current.text,
+          tasks: null,
+          conflict: false,
+          onPhone: true,
+          sync: "waiting",
+        },
+      ];
     case "get_note":
       return structuredClone(current);
     case "save_text":
@@ -216,6 +226,15 @@ it("n'efface rien sans accord quand beaucoup de fichiers manquent", async () => 
   });
   await expectAccessible();
   expect(sent("confirm_deletions")).toEqual([]);
+});
+
+it("montre les notes que les dossiers n'ont pas encore", async () => {
+  expect(document.querySelector("#notes-list")?.textContent).toContain("pas encore écrite");
+  click("Non synchronisées 1");
+  await vi.waitFor(() => {
+    expect(sent("list_notes")).toContainEqual({ filter: { kind: "notSynced" }, search: "" });
+  });
+  await expectAccessible();
 });
 
 it("ouvre des réglages accessibles", async () => {

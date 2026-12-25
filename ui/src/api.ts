@@ -60,7 +60,7 @@ export interface Note {
 }
 
 export type Filter =
-  | { kind: "all" | "conflicts" | "archived" | "trash" }
+  | { kind: "all" | "conflicts" | "notSynced" | "archived" | "trash" }
   | { kind: "notebook" | "tag" | "folder"; value: string };
 
 export interface NoteSummary {
@@ -74,8 +74,7 @@ export interface NoteSummary {
   tasks: [done: number, total: number] | null;
   conflict: boolean;
   onPhone: boolean;
-  localOnly: boolean;
-  syncEnabled: boolean;
+  sync: "synced" | "waiting" | "untitled" | "suspended" | "local" | "unshared";
 }
 
 export interface NavCount {
@@ -86,6 +85,7 @@ export interface NavCount {
 export interface Navigation {
   all: number;
   conflicts: number;
+  notSynced: number;
   archived: number;
   trash: number;
   notebooks: NavCount[];

@@ -31,6 +31,10 @@ Une note créée dans l’application avec ce tag va dans ce dossier seulement. 
 
 Pour trier ensuite vos notes dans un coffre Obsidian, ajoutez le coffre entier dans « Autres dossiers », puis écrivez `Inbox` dans « Sous-dossier des nouveaux fichiers ». Les fichiers arrivent dans `Inbox`, et l’application les suit quand vous les rangez ailleurs dans le coffre. N’ajoutez pas `Inbox` seul : elle perdrait leur trace.
 
+## Savoir ce qui n’est pas parti
+
+La vue « Non synchronisées » réunit les notes absentes de vos dossiers, ou modifiées depuis la dernière écriture. La liste donne la raison pour chacune : un titre manque, la synchronisation est suspendue, vous la gardez ici, ou l’écriture n’a pas encore eu lieu. Si le système refuse d’écrire un fichier, un message le dit en haut de la fenêtre et la note reste dans cette vue. La vue disparaît du menu quand tout est à jour.
+
 ## Garder une note dans l’application seulement
 
 Dans la note, dépliez « Synchronisation », puis cliquez sur « Garder seulement dans draftLoftPad ». La note n’est plus écrite dans aucun dossier, même si une règle correspond à ses tags. Si elle avait des fichiers, l’application vous en donne la liste, puis les supprime avec votre accord. Un fichier modifié entre-temps bloque l’opération, et rien n’est supprimé. Quillpad et vos autres ordinateurs mettent leur copie à la corbeille.
