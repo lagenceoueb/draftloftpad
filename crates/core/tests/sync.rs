@@ -1380,3 +1380,32 @@ fn a_damaged_card_does_not_block_the_library() {
     pc.sync();
     assert_eq!(pc.text(&id), "un", "la note revient depuis son fichier");
 }
+
+#[test]
+fn the_box_writes_its_tag_in_the_file_which_stays_in_place() {
+    let mut pc = Computer::new();
+    write(&pc.phone, "Phare.md", "Une idée");
+    pc.sync();
+    let id = pc.library.list(&Filter::All, "")[0].id.clone();
+    assert_eq!(pc.library.tag_box_checked(&id).unwrap(), None);
+    pc.library.set_tag_box("#ecriture", "Étincelles").unwrap();
+    pc.reopen();
+    assert_eq!(pc.library.tag_box_checked(&id).unwrap(), Some(false));
+
+    pc.library.check_tag_box(&id, true, pc.now).unwrap();
+    pc.sync_later();
+    assert_eq!(files(&pc.phone), ["Phare.md"]);
+    assert_eq!(read(&pc.phone, "Phare.md"), "Une idée\n\n#ecriture");
+    assert_eq!(pc.library.tag_box_checked(&id).unwrap(), Some(true));
+
+    pc.library.check_tag_box(&id, false, pc.now).unwrap();
+    pc.sync_later();
+    assert_eq!(read(&pc.phone, "Phare.md"), "Une idée");
+    // Le texte retiré reste récupérable.
+    let history = pc.library.history(&id).unwrap();
+    assert_eq!(history[0].text, "Une idée\n\n#ecriture");
+
+    assert_eq!(pc.library.set_tag_box("1", ""), Err(Error::InvalidTag));
+    pc.library.set_tag_box("", "").unwrap();
+    assert_eq!(pc.library.tag_box_checked(&id).unwrap(), None);
+}

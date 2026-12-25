@@ -89,6 +89,19 @@ pub struct Settings {
     pub folders: Vec<Folder>,
     /// Envoyer d'office les nouvelles notes vers le téléphone.
     pub new_notes_to_phone: bool,
+    /// Case montrée dans chaque note, pour y écrire un tag.
+    pub tag_box: Option<TagBox>,
+}
+
+/// Tag qu'une case écrit dans le texte des notes. Une vue d'Obsidian peut
+/// ainsi les réunir sans que leur fichier change de dossier.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TagBox {
+    /// Le tag, sans `#`.
+    pub tag: String,
+    /// Nom de la vue où ces notes apparaissent, vide s'il n'y en a pas.
+    pub name: String,
 }
 
 impl Default for Settings {
@@ -96,6 +109,7 @@ impl Default for Settings {
         Self {
             folders: Vec::new(),
             new_notes_to_phone: true,
+            tag_box: None,
         }
     }
 }

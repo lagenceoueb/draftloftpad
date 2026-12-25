@@ -1,4 +1,6 @@
 /** Chef d'orchestre : relie les vues, l'éditeur et le programme Rust. */
+import { openUrl } from "@tauri-apps/plugin-opener";
+
 import {
   api,
   PHONE_FOLDER,
@@ -17,10 +19,13 @@ import { renderNavigation } from "./navigation";
 import { openLicences } from "./licences";
 import { renderNoteList } from "./note-list";
 import { openSettings } from "./settings";
+import { openUpdate } from "./update";
 
 const SAVE_DELAY = 800;
 const SYNC_INTERVAL = 60_000;
 const VIEW_KEY = "affichage";
+
+const QUILLPAD = "https://github.com/quillpad/quillpad";
 
 export class App {
   private filter: Filter = { kind: "all" };
@@ -54,13 +59,15 @@ export class App {
 
   /** Enregistre tout ce qui est en cours de saisie, avant de quitter. */
   async close(): Promise<void> {
-    await this.run(async () => {
-      await this.flush();
-      const title = this.editor.pendingTitle();
-      if (this.editor.note && title !== null) {
-        await api.renameNote(this.editor.note.id, title, false);
-      }
-    });
+    await this.run(() => this.saveAll());
+  }
+
+  private async saveAll(): Promise<void> {
+    await this.flush();
+    const title = this.editor.pendingTitle();
+    if (this.editor.note && title !== null) {
+      await api.renameNote(this.editor.note.id, title, false);
+    }
   }
 
   private bindControls(): void {
@@ -75,6 +82,13 @@ export class App {
       this.openSettings();
     });
     onClick("licences", () => void openLicences());
+    onClick("update", () => {
+      if (this.info) openUpdate(this.info.version, () => this.saveAll());
+    });
+    byId("quillpad").addEventListener("click", (event) => {
+      event.preventDefault();
+      void openUrl(QUILLPAD);
+    });
     onClick("view", () => {
       this.grid = !this.grid;
       localStorage.setItem(VIEW_KEY, this.grid ? "grille" : "liste");
@@ -209,11 +223,14 @@ export class App {
     const id = this.currentId;
     const note = id === null ? null : await api.getNote(id);
     const rules = id === null ? [] : await api.folderRules(id);
+    const checked = id === null ? null : await api.tagBoxChecked(id);
+    const tagBox = this.info?.settings.tagBox;
     await clickFinished();
     this.editor.show(note, {
       folders: this.info?.settings.folders ?? [],
       notebooks: notebooks.map(({ name }) => name),
       rules,
+      tagBox: tagBox && checked !== null ? { ...tagBox, checked } : null,
     });
     document.title = note ? `${note.title || "Sans titre"} | draftLoftPad` : "draftLoftPad";
     this.applyView();
@@ -249,7 +266,7 @@ export class App {
     if (!this.grid || this.currentId === null) return;
     await this.flush();
     this.currentId = null;
-    this.editor.show(null, { folders: [], notebooks: [], rules: [] });
+    this.editor.show(null, { folders: [], notebooks: [], rules: [], tagBox: null });
     this.applyView();
     document.title = "draftLoftPad";
   }
@@ -469,6 +486,21 @@ export class App {
           on ? "Tag ajouté." : "Tag retiré.",
         );
       },
+      checkTagBox: (on: boolean) => {
+        this.onNote(
+          async (note) => {
+            try {
+              await api.checkTagBox(note.id, on);
+            } catch (error) {
+              // La case revient à ce que dit le texte.
+              this.editor.invalidateRules();
+              await this.refresh();
+              throw error;
+            }
+          },
+          on ? "Tag écrit dans la note." : "Tag retiré de la note.",
+        );
+      },
       setNotebook: (notebook: string | null) => {
         this.onNote(
           (note) => api.setNotebook(note.id, notebook),
@@ -631,6 +663,9 @@ export class App {
       },
       setNewNotesToPhone: async (value) => {
         await api.setNewNotesToPhone(value);
+      },
+      setTagBox: async (tag, name) => {
+        await api.setTagBox(tag, name);
       },
       importBackup: (path) => api.importBackup(path),
       knownTags: () => this.knownTags,

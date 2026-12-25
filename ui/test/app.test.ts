@@ -5,7 +5,7 @@ import axe from "axe-core";
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import { beforeEach, expect, it, vi } from "vitest";
 
-import type { FolderRule, Note, SyncReport } from "../src/api";
+import type { AvailableUpdate, FolderRule, Note, SyncReport } from "../src/api";
 
 const note: Note = {
   id: "a",
@@ -59,6 +59,9 @@ let current: Note;
 let syncReport: SyncReport;
 let empty: boolean;
 let ruleFails: boolean;
+let saveFails: boolean;
+let tagBox: { tag: string; name: string } | null;
+let update: AvailableUpdate | null;
 let ruleState: FolderRule["state"];
 
 function answer(command: string, args: unknown): unknown {
@@ -72,6 +75,7 @@ function answer(command: string, args: unknown): unknown {
             { ...folder, id: "romans", name: "Romans", path: "/r", ruleTags: ["ecriture"] },
           ],
           newNotesToPhone: true,
+          tagBox,
         },
         dataDir: "/d",
         damaged: [],
@@ -103,13 +107,23 @@ function answer(command: string, args: unknown): unknown {
     case "get_note":
       return structuredClone(current);
     case "save_text":
+      // eslint-disable-next-line @typescript-eslint/only-throw-error -- le cœur renvoie un objet
+      if (saveFails) throw { code: "storage" };
       return ++current.revision;
     case "set_folder_rule":
       // eslint-disable-next-line @typescript-eslint/only-throw-error -- le cœur renvoie un objet
       if (ruleFails) throw { code: "folderUnavailable" };
       return null;
+    case "tag_box_checked":
+      return tagBox && current.text.includes("#ecriture");
+    case "check_tag_box":
+      current.text += "\n\n#ecriture";
+      current.revision++;
+      return null;
     case "folder_rules":
       return [{ folder: "romans", name: "Romans", tag: "ecriture", state: ruleState }];
+    case "check_update":
+      return update;
     case "sync":
       return syncReport;
     default:
@@ -142,6 +156,9 @@ beforeEach(async () => {
   syncReport = report;
   empty = false;
   ruleFails = false;
+  saveFails = false;
+  tagBox = { tag: "ecriture", name: "Étincelles" };
+  update = null;
   ruleState = "off";
   const page = new DOMParser().parseFromString(readFileSync("ui/index.html", "utf8"), "text/html");
   document.documentElement.lang = page.documentElement.lang;
@@ -451,4 +468,114 @@ it("donne l'auteur et le texte de la licence sans connexion", async () => {
     );
   });
   await expectAccessible();
+});
+
+function type(text: string): void {
+  const area = document.querySelector<HTMLTextAreaElement>("#note-text");
+  if (!area) throw new Error("éditeur absent");
+  area.value = text;
+  area.dispatchEvent(new Event("input"));
+}
+
+function dialogText(): string {
+  return document.querySelector("dialog")?.textContent ?? "";
+}
+
+it("cite Quillpad et ouvre son dépôt dans le navigateur", () => {
+  expect(document.querySelector("footer")?.textContent).toContain(
+    "Inspiré de Quillpad, application Android libre. Projet indépendant.",
+  );
+  document.querySelector<HTMLAnchorElement>("#quillpad")?.click();
+  expect(sent("plugin:opener|open_url")).toMatchObject([
+    { url: "https://github.com/quillpad/quillpad" },
+  ]);
+});
+
+it("ne cherche une mise à jour qu’au clic", async () => {
+  click("Mise à jour");
+  expect(dialogText()).toContain("Version installée : 0.1.0.");
+  await expectAccessible();
+  expect(sent("check_update")).toEqual([]);
+  click("Rechercher une mise à jour");
+  await vi.waitFor(() => {
+    expect(dialogText()).toContain("Vous avez la dernière version.");
+  });
+  expect(sent("download_update")).toEqual([]);
+});
+
+it("enregistre la saisie avant d’installer la version acceptée", async () => {
+  update = { version: "0.3.0", notes: "Un correctif", installable: true };
+  type("Deux gardiens");
+  click("Mise à jour");
+  click("Rechercher une mise à jour");
+  await vi.waitFor(() => {
+    expect(dialogText()).toContain("Un correctif");
+  });
+  await expectAccessible();
+  expect(sent("download_update")).toEqual([]);
+  click("Installer la version 0.3.0");
+  await vi.waitFor(() => {
+    expect(sent("install_update")).toHaveLength(1);
+  });
+  expect(sent("download_update")).toEqual([{ version: "0.3.0" }]);
+  const order = calls.map((call) => call.command);
+  expect(order.indexOf("save_text")).toBeLessThan(order.indexOf("install_update"));
+});
+
+it("n’installe rien si la saisie ne s’enregistre pas", async () => {
+  update = { version: "0.3.0", notes: "", installable: true };
+  saveFails = true;
+  type("Deux gardiens");
+  click("Mise à jour");
+  click("Rechercher une mise à jour");
+  await vi.waitFor(() => {
+    click("Installer la version 0.3.0");
+  });
+  await vi.waitFor(() => {
+    expect(dialogText()).toContain("L’action a échoué");
+  });
+  expect(sent("install_update")).toEqual([]);
+});
+
+it("ouvre la page de téléchargement quand l’application ne sait pas installer", async () => {
+  update = { version: "0.3.0", notes: "", installable: false };
+  click("Mise à jour");
+  click("Rechercher une mise à jour");
+  await vi.waitFor(() => {
+    click("Ouvrir la page de téléchargement");
+  });
+  expect(sent("plugin:opener|open_url")).toMatchObject([
+    { url: "https://github.com/lagenceoueb/draftloftpad/releases/latest" },
+  ]);
+  expect(sent("download_update")).toEqual([]);
+});
+
+it("écrit le tag dans la note en cochant la case, sans la déplacer", async () => {
+  const box = document.querySelector<HTMLInputElement>("#tag-box");
+  expect(box?.labels?.[0]?.textContent).toContain("Afficher dans Étincelles (#ecriture)");
+  expect(box?.checked).toBe(false);
+  type("Deux gardiens");
+  box?.click();
+  await vi.waitFor(() => {
+    expect(document.querySelector<HTMLTextAreaElement>("#note-text")?.value).toContain("#ecriture");
+  });
+  expect(sent("check_tag_box")).toEqual([{ id: "a", value: true }]);
+  // La saisie en cours part d'abord.
+  const order = calls.map((call) => call.command);
+  expect(order.indexOf("save_text")).toBeLessThan(order.indexOf("check_tag_box"));
+  expect(document.querySelector<HTMLInputElement>("#tag-box")?.checked).toBe(true);
+  expect(sent("set_folder_rule")).toEqual([]);
+  await expectAccessible();
+});
+
+it("règle le tag et le nom de la case", async () => {
+  click("Réglages");
+  const field = document.querySelector<HTMLInputElement>("#tag-box-tag");
+  expect(field?.value).toBe("ecriture");
+  if (field) field.value = "";
+  await expectAccessible();
+  click("Enregistrer la case");
+  await vi.waitFor(() => {
+    expect(sent("set_tag_box")).toEqual([{ tag: "", name: "Étincelles" }]);
+  });
 });

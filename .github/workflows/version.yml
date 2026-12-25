@@ -1,0 +1,82 @@
+name: Version
+
+# Fabrique une version et la dépose en brouillon. La publier reste un geste
+# humain, sur la page « Releases » du dépôt.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: version
+
+jobs:
+  verifier:
+    name: Vérifications
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.numero.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+      - id: numero
+        run: |
+          version=$(node scripts/version.ts verifier)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  installeurs:
+    needs: verifier
+    uses: ./.github/workflows/installeurs.yml
+    with:
+      systeme: Tous
+
+  brouillon:
+    name: Brouillon
+    needs: [verifier, installeurs]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.verifier.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          path: livraison
+          merge-multiple: true
+      # La clé privée n'existe que dans cette étape.
+      - name: Signer
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          # Un retour à la ligne collé avec la clé la rendrait illisible.
+          TAURI_SIGNING_PRIVATE_KEY=$(tr -d '[:space:]' <<< "$TAURI_SIGNING_PRIVATE_KEY")
+          for paquet in livraison/*-setup.exe livraison/*.app.tar.gz livraison/*.deb; do
+            npx tauri signer sign --app-version "$VERSION" "$paquet"
+          done
+      - run: node scripts/version.ts decrire livraison
+      - name: Déposer le brouillon
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "v$VERSION" > /dev/null 2>&1; then
+            echo "::error::La version $VERSION existe déjà. Changez le numéro ou supprimez le brouillon."
+            exit 1
+          fi
+          mv livraison/notes.md .
+          rm livraison/*.sig
+          gh release create "v$VERSION" --draft --target "$GITHUB_SHA" \
+            --title "draftLoftPad $VERSION" --notes-file notes.md livraison/*

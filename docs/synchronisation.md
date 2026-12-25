@@ -25,6 +25,14 @@ Le téléphone peut modifier une note avant d’apprendre son départ, et recré
 
 Le téléphone affiche l’en-tête YAML d’Obsidian dans la note. Au retour d’une note sur le téléphone, l’application retire donc cet en-tête du fichier et le garde dans « Anciennes versions ».
 
+## Réunir des notes dans une base d’Obsidian
+
+Une base d’Obsidian affiche les notes qui portent un tag, sans déplacer leur fichier. Dans les réglages, sous « Case à cocher dans les notes », donnez ce tag et le nom de la base. Une case apparaît alors au-dessus de chaque note.
+
+Cochée, elle écrit le tag à la fin du texte, ou à la fin de la dernière tâche d’une liste. Le fichier reste dans le dossier du téléphone, et Quillpad affiche le tag comme le reste du texte. Décochée, elle retire le tag. S’il se trouve au milieu d’une phrase, elle enlève seulement le `#` et laisse le mot. L’ancien texte est gardé dans « Anciennes versions ».
+
+Un tag saisi dans le champ « Tags » n’est pas écrit dans le fichier du téléphone : Obsidian ne l’y voit pas.
+
 ## Ranger les notes selon leurs tags
 
 Dans les réglages, chaque dossier peut recevoir les notes qui portent certains tags. Un tag compte s’il est dans le champ « Tags » ou écrit dans le texte, comme `#étincelle`. Les accents et les majuscules ne comptent pas, et `#étincelle/mer` suit la règle de `étincelle`. « # Titre », avec une espace, reste un titre. Le champ de la règle propose les tags déjà portés par vos notes, et les réglages signalent un tag que personne ne porte.

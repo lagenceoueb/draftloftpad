@@ -39,6 +39,8 @@ export function errorMessage(error: unknown): string {
       return "Ce dossier n’est plus dans les réglages. Ajoutez-le de nouveau pour l’utiliser.";
     case "folderUnavailable":
       return "Ce dossier est introuvable sur le disque. Branchez le disque ou choisissez un autre dossier.";
+    case "invalidTag":
+      return "Obsidian ne lirait pas ce tag. Gardez des lettres, des chiffres, - ou _, avec au moins une lettre.";
     case "folderReceiveOnly":
       return "Ce dossier va seulement vers l’application. Changez son sens dans les réglages pour y écrire.";
     case "folderOverlap":
@@ -55,6 +57,14 @@ export function errorMessage(error: unknown): string {
       return "Cette note existe en deux versions. Choisissez laquelle garder, puis recommencez.";
     case "invalidBackup":
       return `Cette sauvegarde est illisible (${detail}). Exportez-la de nouveau depuis Quillpad et choisissez le fichier .zip.`;
+    case "notPublished":
+      return "GitHub ne propose aucune version pour cet ordinateur. Réessayez plus tard.";
+    case "unreachable":
+      return "GitHub ne répond pas. Vérifiez votre connexion, puis recommencez.";
+    case "notTrusted":
+      return "La signature de ce paquet n’est pas valable. Rien n’a été installé.";
+    case "installFailed":
+      return `La mise à jour n’a pas pu s’installer : ${detail}. La version actuelle reste en place.`;
     default:
       return `L’action a échoué : ${detail || error.code}`;
   }

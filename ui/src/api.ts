@@ -21,6 +21,14 @@ export type FolderInput = Omit<Folder, "id">;
 export interface Settings {
   folders: Folder[];
   newNotesToPhone: boolean;
+  /** Case montrée dans chaque note : écrit ce tag dans le texte. */
+  tagBox: TagBox | null;
+}
+
+export interface TagBox {
+  tag: string;
+  /** Vue d'Obsidian où ces notes apparaissent, vide s'il n'y en a pas. */
+  name: string;
 }
 
 export interface AppInfo {
@@ -134,6 +142,14 @@ export interface FolderRule {
   state: "off" | "field" | "text";
 }
 
+/** Version plus récente que celle qui est installée. */
+export interface AvailableUpdate {
+  version: string;
+  notes: string;
+  /** Faux si l'application ne peut pas l'installer elle-même. */
+  installable: boolean;
+}
+
 export interface SyncReport {
   created: number;
   received: number;
@@ -178,6 +194,9 @@ export const api = {
   folderRules: (id: string) => invoke<FolderRule[]>("folder_rules", { id }),
   setFolderRule: (id: string, folder: string, value: boolean) =>
     invoke<null>("set_folder_rule", { id, folder, value }),
+  tagBoxChecked: (id: string) => invoke<boolean | null>("tag_box_checked", { id }),
+  checkTagBox: (id: string, value: boolean) => invoke<null>("check_tag_box", { id, value }),
+  setTagBox: (tag: string, name: string) => invoke<null>("set_tag_box", { tag, name }),
   keepLocal: (id: string) => invoke<null>("keep_local", { id }),
   trash: (id: string) => invoke<null>("trash_note", { id }),
   restore: (id: string) => invoke<null>("restore_note", { id }),
@@ -197,5 +216,8 @@ export const api = {
   setFolder: (input: FolderInput) => invoke<string>("set_folder", { input }),
   removeFolder: (id: string) => invoke<null>("remove_folder", { id }),
   setNewNotesToPhone: (value: boolean) => invoke<null>("set_new_notes_to_phone", { value }),
+  checkUpdate: () => invoke<AvailableUpdate | null>("check_update"),
+  downloadUpdate: (version: string) => invoke<null>("download_update", { version }),
+  installUpdate: () => invoke<null>("install_update"),
   importBackup: (path: string) => invoke<ImportReport>("import_backup", { path }),
 };

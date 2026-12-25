@@ -15,6 +15,7 @@ Les deux parties se parlent par des commandes. L’interface appelle `api.sync()
 | `crates/core`       | Le cœur : notes, synchronisation, import, recherche, et leurs tests |
 | `src-tauri`         | La fenêtre et les commandes, sans règle métier                      |
 | `ui`                | L’interface et ses tests                                            |
+| `scripts`           | La préparation d’une version à publier                              |
 | `.github/workflows` | Les contrôles lancés par GitHub                                     |
 
 Pour comprendre la synchronisation, lisez `crates/core/tests/sync.rs` : chaque test raconte une situation. Le code se trouve dans `crates/core/src/sync.rs`.
@@ -72,6 +73,41 @@ Fabriquer l’installeur de votre système. Il arrive dans `target/release/bundl
 npm run installer
 ```
 
-## Installeurs des deux systèmes
+## Installeurs des trois systèmes
 
-Un ordinateur ne fabrique que l’installeur de son propre système. GitHub peut produire les deux : dans l’onglet « Actions » du dépôt, choisissez « Installeurs », puis « Run workflow » et le système voulu. Les fichiers se téléchargent en bas de la page du résultat, pendant 30 jours.
+Un ordinateur ne fabrique que l’installeur de son propre système. GitHub peut produire les trois : dans l’onglet « Actions » du dépôt, choisissez « Installeurs », puis « Run workflow » et le système voulu. Les fichiers se téléchargent en bas de la page du résultat, pendant 30 jours.
+
+## Publier une version
+
+### Ce que l’on va faire
+
+Changer le numéro, laisser GitHub fabriquer et signer les paquets, relire le brouillon, puis le publier.
+
+### Pourquoi une signature
+
+L’application télécharge ses mises à jour et les installe. Avant d’installer, elle vérifie que le paquet a été signé avec notre clé privée, à l’aide de la clé publique inscrite dans `src-tauri/tauri.conf.json`. Un paquet modifié en route, ou signé par quelqu’un d’autre, est refusé. Cette signature ne remplace pas les certificats de Microsoft et d’Apple : les avertissements du premier lancement restent.
+
+La clé privée ne va jamais dans le dépôt. Si vous la perdez, les applications installées refuseront les versions suivantes, et chacun devra réinstaller à la main. Gardez-en une copie hors de l’ordinateur.
+
+### Prérequis
+
+- la clé publique dans `src-tauri/tauri.conf.json`, au champ `pubkey` ;
+- dans les réglages du dépôt, sous « Secrets and variables » puis « Actions », deux secrets : `TAURI_SIGNING_PRIVATE_KEY` (le contenu du fichier de la clé privée) et `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` (son mot de passe).
+
+La commande suivante crée les deux clés, sur votre ordinateur, dans un terminal ouvert à la racine du projet. Elle demande un mot de passe :
+
+```sh
+npx tauri signer generate -w ~/.tauri/draftloftpad.key
+```
+
+### Comment
+
+1. Changez le numéro dans `package.json` et dans `Cargo.toml`. Un test refuse deux numéros différents.
+2. Décrivez la version dans `CHANGELOG.md`. L’application affiche ce texte à ceux qui cherchent une mise à jour.
+3. Fusionnez dans `main`.
+4. Dans l’onglet « Actions », choisissez « Version », puis « Run workflow ». Comptez une demi-heure.
+5. Ouvrez « Releases ». Le brouillon contient les installeurs et `latest.json`, le fichier que lit l’application.
+6. Installez le paquet de votre système et essayez-le.
+7. Cliquez sur « Edit », puis sur « Publish release ». Laissez la case « Set as a pre-release » vide : l’application ne voit pas les préversions.
+
+Tant que le brouillon n’est pas publié, personne d’autre ne le voit et aucune application ne le propose.
