@@ -1,8 +1,10 @@
 /** Liste des notes de la vue ouverte. */
 import type { Filter, Folder, NoteSummary } from "./api";
 import { el } from "./dom";
+import { crayon, drawing } from "./drawings";
 import { formatDate } from "./messages";
 import { DRAG_TYPE } from "./navigation";
+import { excerptTasks } from "./tasks";
 
 /** Dit quel dossier a été lu : une liste vide vient souvent d’un mauvais choix. */
 function noNotesMessage(phone: Folder | undefined): string {
@@ -55,6 +57,25 @@ function details(note: NoteSummary): string {
     .join(" · ");
 }
 
+/** Début de la note. Pour une liste, les premières tâches avec leur case. */
+function excerpt(note: NoteSummary): HTMLElement | null {
+  if (!note.excerpt) return null;
+  if (note.tasks === null) return el("span", { className: "excerpt" }, note.excerpt);
+  return el(
+    "span",
+    { className: "excerpt" },
+    ...excerptTasks(note.excerpt).map((task) =>
+      el(
+        "span",
+        { className: "task" },
+        el("span", { attrs: { "aria-hidden": "true" } }, task.done ? "☑ " : "☐ "),
+        task.text,
+        " ",
+      ),
+    ),
+  );
+}
+
 export function renderNoteList(
   notes: readonly NoteSummary[],
   view: {
@@ -66,7 +87,12 @@ export function renderNoteList(
   open: (id: string) => void,
 ): HTMLElement {
   if (notes.length === 0) {
-    return el("p", { className: "empty" }, emptyMessage(view.filter, view.search, view.phone));
+    return el(
+      "div",
+      { className: "empty" },
+      drawing(crayon, 96),
+      el("p", {}, emptyMessage(view.filter, view.search, view.phone)),
+    );
   }
   return el(
     "ul",
@@ -79,6 +105,7 @@ export function renderNoteList(
           draggable: view.filter.kind !== "trash",
           attrs: {
             "data-note": note.id,
+            "data-color": note.color,
             "aria-current": note.id === view.currentId ? "true" : null,
           },
           onclick: () => {
@@ -86,9 +113,7 @@ export function renderNoteList(
           },
         },
         el("strong", {}, note.title || "Sans titre"),
-        note.tasks === null && note.excerpt
-          ? el("span", { className: "excerpt" }, note.excerpt)
-          : null,
+        excerpt(note),
         el("span", { className: "details" }, details(note)),
       );
       item.addEventListener("dragstart", (event) => {

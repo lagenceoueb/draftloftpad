@@ -4,7 +4,7 @@ import { splitLabels } from "../src/dom";
 import { renderMarkdown } from "../src/markdown";
 import { errorMessage, importMessage, syncMessage } from "../src/messages";
 import { unknownTags } from "../src/settings";
-import { formatTasks, parseTasks } from "../src/tasks";
+import { excerptTasks, formatTasks, parseTasks } from "../src/tasks";
 
 function html(markdown: string): string {
   const node = document.createElement("div");
@@ -93,4 +93,13 @@ it("signale un tag de règle qu'aucune note ne porte", () => {
   const known = ["Étincelle/mer", "roman"];
   expect(unknownTags(["#etincelle", "Roman"], known)).toEqual([]);
   expect(unknownTags(["etincel"], known)).toEqual(["etincel"]);
+});
+
+describe("cartes de la grille", () => {
+  it("retrouve les tâches d'un extrait réuni sur une ligne", () => {
+    expect(excerptTasks("- [x] Encre - noire - [ ] Papier")).toEqual([
+      { text: "Encre - noire", done: true },
+      { text: "Papier", done: false },
+    ]);
+  });
 });
