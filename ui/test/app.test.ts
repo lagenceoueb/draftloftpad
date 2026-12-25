@@ -441,3 +441,14 @@ it("garde le thème choisi dans les réglages", async () => {
   const { currentTheme } = await import("../src/theme");
   expect(currentTheme()).toBe("dark");
 });
+
+it("donne l'auteur et le texte de la licence sans connexion", async () => {
+  expect(document.querySelector("footer")?.textContent).toMatch(/2026.*Oueb[^]*Jm Silone/);
+  click("Licence GPL v3");
+  await vi.waitFor(() => {
+    expect(document.querySelector("dialog pre")?.textContent).toContain(
+      "GNU GENERAL PUBLIC LICENSE",
+    );
+  });
+  await expectAccessible();
+});

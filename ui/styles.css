@@ -339,6 +339,7 @@ pre {
 }
 
 #content:focus-visible,
+#notes:focus-visible,
 #editor:focus-visible {
   outline-offset: -2px;
 }
@@ -725,10 +726,44 @@ pre {
   grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
 }
 
+/* La mention est à droite du message ; dans une fenêtre étroite, elle passe en fin de page. */
+.bottom {
+  align-items: center;
+  border-top: 1px solid var(--line);
+  display: flex;
+  flex-direction: row-reverse;
+  justify-content: space-between;
+}
+
+.credits {
+  align-items: center;
+  color: var(--text-soft);
+  display: flex;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  font-size: var(--size-small);
+  gap: 0 0.25rem;
+  padding: 0 0.75rem;
+}
+
+.credits button {
+  color: inherit;
+  font-size: inherit;
+  min-height: 1.5rem;
+  padding: 0 0.125rem;
+  text-decoration: underline;
+}
+
+.licence {
+  font-size: var(--size-small);
+  max-height: none;
+  overflow: visible;
+  white-space: pre-wrap;
+}
+
 .status-bar {
   align-items: center;
   background: var(--surface);
-  border-top: 1px solid var(--line);
   display: flex;
   font-size: var(--size-small);
   gap: 0.375rem;
@@ -790,7 +825,17 @@ dialog .folder {
   }
 
   /* Sans cela, le message de synchronisation reste sous le bas de la fenêtre. */
+  .bottom {
+    display: contents;
+  }
+
+  .credits {
+    border-top: 1px solid var(--line);
+    padding-block: 0.25rem;
+  }
+
   .status-bar {
+    border-top: 1px solid var(--line);
     bottom: 0;
     position: sticky;
   }

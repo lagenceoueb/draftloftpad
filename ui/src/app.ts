@@ -14,6 +14,7 @@ import { enveloppe, prise } from "./drawings";
 import { Editor } from "./editor";
 import { errorMessage, formatDate, noticeMessage, plural, syncMessage } from "./messages";
 import { renderNavigation } from "./navigation";
+import { openLicences } from "./licences";
 import { renderNoteList } from "./note-list";
 import { openSettings } from "./settings";
 
@@ -73,6 +74,7 @@ export class App {
     onClick("settings", () => {
       this.openSettings();
     });
+    onClick("licences", () => void openLicences());
     onClick("view", () => {
       this.grid = !this.grid;
       localStorage.setItem(VIEW_KEY, this.grid ? "grille" : "liste");
@@ -180,6 +182,9 @@ export class App {
     const notes = await api.listNotes(this.filter, this.search);
     await clickFinished();
     byId("notes-title").textContent = `${this.filterLabel} (${notes.length})`;
+    // Sans note à atteindre, la zone elle-même prend le focus pour défiler au clavier.
+    if (notes.length === 0) byId("notes").tabIndex = 0;
+    else byId("notes").removeAttribute("tabindex");
     const list = byId("notes-list");
     const active = document.activeElement;
     const focused = active && list.contains(active) ? active.getAttribute("data-note") : null;
