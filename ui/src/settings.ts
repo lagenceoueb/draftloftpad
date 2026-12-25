@@ -11,6 +11,7 @@ import {
 } from "./api";
 import { button, checkbox, el, field, openDialog, select, splitLabels } from "./dom";
 import { DIRECTIONS, errorMessage, importMessage } from "./messages";
+import { chooseTheme, currentTheme, THEMES } from "./theme";
 
 export interface SettingsActions {
   setPhoneFolder: (path: string, direction: Direction) => Promise<void>;
@@ -234,7 +235,12 @@ export function openSettings(initial: AppInfo, actions: SettingsActions): void {
 
   const draw = (info: AppInfo): void => {
     const folders = info.settings.folders.filter(({ id }) => id !== PHONE_FOLDER);
+    const theme = select("theme", THEMES, currentTheme());
+    theme.addEventListener("change", () => {
+      chooseTheme(THEMES.find(([key]) => key === theme.value)?.[0] ?? "auto");
+    });
     content.replaceChildren(
+      el("section", {}, el("h3", {}, "Apparence"), field("Thème", theme)),
       phone(info),
       el(
         "section",

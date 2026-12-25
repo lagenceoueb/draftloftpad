@@ -7,7 +7,7 @@
   --surface: light-dark(#f8f8f8, #1f1b1c);
   --surface-alt: light-dark(#f5e6e8, #33262a);
   --card: light-dark(#fff, #2a2426);
-  --menu: light-dark(#e7c3c9, #4a2f35);
+  --menu: light-dark(#e4eff9, #22313f);
   --line: light-dark(#191919, #cbbfc1);
   --control-line: var(--line);
   --accent: var(--text);
@@ -24,6 +24,14 @@
 
   font-family: system-ui, sans-serif;
   font-size: 100%;
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
 }
 
 /* Fonds de note de Quillpad, clairs et sombres. Le texte y garde un contraste d'au moins 4,5. */
@@ -196,21 +204,18 @@ pre {
   white-space: pre-wrap;
 }
 
-.drawing {
-  display: block;
-  flex: none;
-}
-
 .drawing[hidden] {
   display: none;
 }
 
 /* Sur fond sombre, un liseré clair garde le trait noir visible, façon autocollant. */
-@media (prefers-color-scheme: dark) {
-  .drawing {
-    filter: drop-shadow(1px 0 0 #f8f8f8) drop-shadow(-1px 0 0 #f8f8f8) drop-shadow(0 1px 0 #f8f8f8)
-      drop-shadow(0 -1px 0 #f8f8f8);
-  }
+.drawing {
+  --edge: light-dark(transparent, #f8f8f8);
+
+  display: block;
+  filter: drop-shadow(1px 0 0 var(--edge)) drop-shadow(-1px 0 0 var(--edge))
+    drop-shadow(0 1px 0 var(--edge)) drop-shadow(0 -1px 0 var(--edge));
+  flex: none;
 }
 
 .skip-link {
@@ -280,11 +285,11 @@ pre {
   background: none;
   border-color: transparent;
   display: grid;
-  min-height: 2.5rem;
+  min-height: 3rem;
   padding: 0;
   place-items: center;
   position: relative;
-  width: 2.5rem;
+  width: 3rem;
 }
 
 /* Le nom reste dans la page pour les lecteurs d'écran, et s'affiche au survol ou au clavier. */

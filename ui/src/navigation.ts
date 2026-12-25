@@ -31,7 +31,7 @@ export function renderNavigation(
           actions.open(filter, label);
         },
       },
-      drawing(drawingFor(filter), 26),
+      drawing(drawingFor(filter), 32),
       el("span", { className: "label" }, label),
       " ",
       el("span", { className: "count" }, String(count)),

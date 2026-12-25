@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 
 import axe from "axe-core";
-import { mockIPC } from "@tauri-apps/api/mocks";
+import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import { beforeEach, expect, it, vi } from "vitest";
 
 import type { FolderRule, Note, SyncReport } from "../src/api";
@@ -154,6 +154,7 @@ beforeEach(async () => {
     this.open = false;
     this.dispatchEvent(new Event("close"));
   };
+  mockWindows("main");
   mockIPC(answer);
   const { App } = await import("../src/app");
   await new App().start();
@@ -426,4 +427,17 @@ it("décoche la case si la note n'a pas pu être rangée", async () => {
     expect(document.querySelector("#status")?.textContent).toContain("introuvable");
   });
   expect(document.querySelector<HTMLInputElement>("#send-romans")?.checked).toBe(false);
+});
+
+it("garde le thème choisi dans les réglages", async () => {
+  click("Réglages");
+  const theme = document.querySelector<HTMLSelectElement>("#theme");
+  if (!theme) throw new Error("réglage absent");
+  expect(theme.value).toBe("auto");
+  theme.value = "dark";
+  theme.dispatchEvent(new Event("change"));
+  expect(document.documentElement.dataset.theme).toBe("dark");
+  await expectAccessible();
+  const { currentTheme } = await import("../src/theme");
+  expect(currentTheme()).toBe("dark");
 });

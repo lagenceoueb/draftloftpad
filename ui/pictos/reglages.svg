@@ -1,6 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-<path d="M26.6 11.7L27.0 3.4L37.0 3.4L37.4 11.7L42.5 13.8L48.6 8.2L55.8 15.4L50.2 21.5L52.3 26.6L60.6 27.0L60.6 37.0L52.3 37.4L50.2 42.5L55.8 48.6L48.6 55.8L42.5 50.2L37.4 52.3L37.0 60.6L27.0 60.6L26.6 52.3L21.5 50.2L15.4 55.8L8.2 48.6L13.8 42.5L11.7 37.4L3.4 37.0L3.4 27.0L11.7 26.6L13.8 21.5L8.2 15.4L15.4 8.2L21.5 13.8Z" fill="#f5b684" stroke="#191919" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="32" cy="32" r="13" fill="#ffffff" stroke="#191919" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="32" cy="34" r="4.5" fill="#191919"/>
-<path d="M25 27Q32 22.500 38 26" fill="none" stroke="#191919" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M26.6 11.7L27.0 3.4L37.0 3.4L37.4 11.7L42.5 13.8L48.6 8.2L55.8 15.4L50.2 21.5L52.3 26.6L60.6 27.0L60.6 37.0L52.3 37.4L50.2 42.5L55.8 48.6L48.6 55.8L42.5 50.2L37.4 52.3L37.0 60.6L27.0 60.6L26.6 52.3L21.5 50.2L15.4 55.8L8.2 48.6L13.8 42.5L11.7 37.4L3.4 37.0L3.4 27.0L11.7 26.6L13.8 21.5L8.2 15.4L15.4 8.2L21.5 13.8Z" fill="#f5b684" stroke="#191919" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="32" cy="32" r="11.5" fill="#ffffff" stroke="#191919" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="32" cy="32" r="4.5" fill="#191919"/>
 </svg>
