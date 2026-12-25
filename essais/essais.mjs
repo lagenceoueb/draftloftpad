@@ -606,6 +606,32 @@ await scenario("nonsync", async (root, phone) => {
   await axe("non synchronisées");
 });
 
+await scenario("case", async (root, phone) => {
+  write("Un gardien", phone, "Phare.md");
+  await setPhone(phone);
+  await click(btn("Réglages"));
+  await type("tag-box-tag", "#ecriture");
+  await type("tag-box-name", "Étincelles");
+  await click(btn("Enregistrer la case"));
+  await wait("case enregistrée", async () => (await dialogStatus()) === "Case enregistrée.");
+  await axe("réglages, case");
+  await shot("case-1-reglages");
+  await click(btn("Fermer", "//dialog"));
+  await sync();
+  await open("Phare");
+  const label = await js(`return document.querySelector("label[for=tag-box]")?.textContent??document.getElementById("tag-box").labels[0].textContent`);
+  check("Libellé de la case", label.includes("Afficher dans Étincelles (#ecriture)"), label);
+  await click(`//input[@id="tag-box"]`);
+  await wait("tag dans le texte", () => js(`return document.getElementById("note-text").value.endsWith("#ecriture")`));
+  await shot("case-2-cochee");
+  await axe("note, case cochée");
+  await wait("fichier", async () => { await sync(); return read(phone, "Phare.md") === "Un gardien\n\n#ecriture"; }, 60000);
+  check("Tag écrit dans le fichier, sans le déplacer", visible(phone).join() === "Phare.md", read(phone, "Phare.md"));
+  await click(`//input[@id="tag-box"]`);
+  await wait("retour", async () => { await sync(); return read(phone, "Phare.md") === "Un gardien"; }, 60000);
+  check("Tag retiré du fichier", visible(phone).join() === "Phare.md");
+});
+
 /** Mise à jour : un serveur local tient lieu de GitHub, avec une clé jetable. */
 if (process.env.MAJ) await scenario("maj", async (root) => {
   const { createServer } = await import("node:http");
