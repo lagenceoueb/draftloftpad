@@ -20,19 +20,10 @@ jobs:
       fail-fast: false
       matrix:
         nom: ${{ fromJSON(inputs.systeme == 'Tous' && '["Windows", "macOS", "Linux"]' || format('["{0}"]', inputs.systeme)) }}
-        include:
-          - { nom: Windows, machine: windows-latest, fichier: target/release/bundle/nsis/*.exe }
-          # Les machines macOS Intel sont plus disponibles que les Apple Silicon
-          # et fabriquent le même installeur universel.
-          - {
-              nom: macOS,
-              machine: macos-15-intel,
-              fichier: target/universal-apple-darwin/release/bundle/dmg/*.dmg,
-            }
-          # La plus ancienne version prise en charge : un paquet fabriqué sur un
-          # système récent ne s'installe pas sur les précédents.
-          - { nom: Linux, machine: ubuntu-22.04, fichier: target/release/bundle/deb/*.deb }
-    runs-on: ${{ matrix.machine }}
+    # macOS : les machines Intel sont plus disponibles que les Apple Silicon et
+    # fabriquent le même installeur universel. Linux : la plus ancienne version
+    # prise en charge, car un paquet récent ne s'installe pas sur les précédentes.
+    runs-on: ${{ fromJSON('{"Windows":"windows-latest","macOS":"macos-15-intel","Linux":"ubuntu-22.04"}')[matrix.nom] }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -55,6 +46,6 @@ jobs:
         with:
           name: draftLoftPad-${{ matrix.nom }}
           # Un seul chemin : avec deux, le zip garde l'arborescence de target.
-          path: ${{ matrix.fichier }}
+          path: ${{ fromJSON('{"Windows":"target/release/bundle/nsis/*.exe","macOS":"target/universal-apple-darwin/release/bundle/dmg/*.dmg","Linux":"target/release/bundle/deb/*.deb"}')[matrix.nom] }}
           if-no-files-found: error
           retention-days: 30
