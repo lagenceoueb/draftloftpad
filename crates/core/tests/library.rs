@@ -128,3 +128,35 @@ fn search_covers_text_tags_and_notebooks() {
     pc.library.set_archived(&id, true, pc.now).unwrap();
     assert_eq!(pc.library.navigation().all, 0);
 }
+
+#[test]
+fn notes_missing_from_the_folders_are_listed() {
+    use draftloftpad_core::SyncState;
+    let mut pc = Computer::new();
+    let state = |pc: &Computer, id: &str| {
+        let notes = pc.library.list(&Filter::All, "");
+        notes.iter().find(|note| note.id == id).unwrap().sync
+    };
+    let shared = pc.note_on_phone("Phare", "un");
+    assert_eq!(state(&pc, &shared), SyncState::Synced);
+    assert_eq!(pc.library.navigation().not_synced, 0);
+
+    pc.edit(&shared, "deux");
+    assert_eq!(state(&pc, &shared), SyncState::Waiting);
+    pc.sync();
+    assert_eq!(state(&pc, &shared), SyncState::Synced);
+
+    let untitled = pc.library.create_note("", "texte", pc.now).unwrap();
+    let local = pc.library.create_note("Ici", "texte", pc.now).unwrap();
+    pc.library.keep_local(&local, pc.now).unwrap();
+    pc.library.set_sync_enabled(&shared, false, pc.now).unwrap();
+    pc.library.set_new_notes_to_phone(false).unwrap();
+    let alone = pc.library.create_note("Seule", "texte", pc.now).unwrap();
+    pc.sync_later();
+    assert_eq!(state(&pc, &untitled), SyncState::Untitled);
+    assert_eq!(state(&pc, &local), SyncState::Local);
+    assert_eq!(state(&pc, &shared), SyncState::Suspended);
+    assert_eq!(state(&pc, &alone), SyncState::Unshared);
+    assert_eq!(pc.library.navigation().not_synced, 4);
+    assert_eq!(pc.library.list(&Filter::NotSynced, "").len(), 4);
+}

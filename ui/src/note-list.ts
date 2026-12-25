@@ -26,6 +26,8 @@ function emptyMessage(filter: Filter, search: string, phone: Folder | undefined)
       return "La corbeille est vide. Les notes effacées ici ou sur le téléphone y arrivent.";
     case "conflicts":
       return "Aucun conflit. Une note modifiée à deux endroits à la fois apparaîtra ici.";
+    case "notSynced":
+      return "Toutes les notes sont à jour dans vos dossiers.";
     case "folder":
       return "Aucune note dans ce dossier. Ouvrez une note, puis « Synchronisation », pour la rattacher.";
     default:
@@ -33,14 +35,21 @@ function emptyMessage(filter: Filter, search: string, phone: Folder | undefined)
   }
 }
 
+const SYNC_STATES: Record<Exclude<NoteSummary["sync"], "synced">, string> = {
+  waiting: "pas encore écrite dans tous ses dossiers",
+  untitled: "à titrer pour être synchronisée",
+  suspended: "synchronisation suspendue",
+  local: "seulement ici",
+  unshared: "dans aucun dossier",
+};
+
 function details(note: NoteSummary): string {
   return [
     formatDate(note.modifiedAt),
     note.conflict && "deux versions à trancher",
     note.pinned && "épinglée",
     note.tasks && `${note.tasks[0]} sur ${note.tasks[1]} faites`,
-    note.localOnly && "seulement ici",
-    note.onPhone && (note.syncEnabled ? "sur le téléphone" : "synchronisation suspendue"),
+    note.sync === "synced" ? note.onPhone && "sur le téléphone" : SYNC_STATES[note.sync],
   ]
     .filter(Boolean)
     .join(" · ");

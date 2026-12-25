@@ -48,6 +48,7 @@ const folder = {
   ruleTags: [],
   ruleNotebooks: [],
   writeTags: false,
+  inbox: "",
 };
 
 let calls: { command: string; args: unknown }[] = [];
@@ -75,6 +76,7 @@ function answer(command: string, args: unknown): unknown {
       return {
         all: 1,
         conflicts: 0,
+        notSynced: 1,
         archived: 0,
         trash: 0,
         notebooks: [{ name: "Nouvelles", count: 1 }],
@@ -83,7 +85,16 @@ function answer(command: string, args: unknown): unknown {
       };
     case "list_notes":
       if (empty) return [];
-      return [{ ...current, excerpt: current.text, tasks: null, conflict: false, onPhone: true }];
+      return [
+        {
+          ...current,
+          excerpt: current.text,
+          tasks: null,
+          conflict: false,
+          onPhone: true,
+          sync: "waiting",
+        },
+      ];
     case "get_note":
       return structuredClone(current);
     case "save_text":
@@ -217,6 +228,15 @@ it("n'efface rien sans accord quand beaucoup de fichiers manquent", async () => 
   expect(sent("confirm_deletions")).toEqual([]);
 });
 
+it("montre les notes que les dossiers n'ont pas encore", async () => {
+  expect(document.querySelector("#notes-list")?.textContent).toContain("pas encore écrite");
+  click("Non synchronisées 1");
+  await vi.waitFor(() => {
+    expect(sent("list_notes")).toContainEqual({ filter: { kind: "notSynced" }, search: "" });
+  });
+  await expectAccessible();
+});
+
 it("ouvre des réglages accessibles", async () => {
   click("Réglages");
   expect(document.querySelector("dialog")?.textContent).toContain("Autres dossiers");
@@ -233,4 +253,16 @@ it("nomme le dossier concerné sur chaque bouton de choix", () => {
     "Changer le dossier « Romans »...",
     "Choisir un autre dossier...",
   ]);
+});
+
+it("propose les tags connus dans la règle d'un dossier", () => {
+  click("Réglages");
+  const input = document.querySelector<HTMLInputElement>("#folder-1-tags");
+  if (!input) throw new Error("champ absent");
+  const options = () => [...(input.list?.options ?? [])].map(({ value }) => value);
+  input.dispatchEvent(new Event("focus"));
+  expect(options()).toEqual(["roman"]);
+  input.value = "essai, ";
+  input.dispatchEvent(new Event("input"));
+  expect(options()).toEqual(["essai, roman"]);
 });

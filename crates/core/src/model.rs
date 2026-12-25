@@ -4,6 +4,8 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
+use crate::text;
+
 /// Instant en millisecondes depuis le 1er janvier 1970 (UTC).
 pub type Millis = i64;
 
@@ -62,6 +64,9 @@ pub struct Folder {
     /// Écrire les tags en tête de fichier pour Obsidian.
     #[serde(default)]
     pub write_tags: bool,
+    /// Sous-dossier où créer les nouveaux fichiers, vide pour la racine.
+    #[serde(default)]
+    pub inbox: String,
 }
 
 impl Folder {
@@ -269,6 +274,18 @@ impl Note {
         self.links
             .iter()
             .find(|link| link.at.folder == folder && !link.released)
+    }
+
+    /// Tags du champ « Tags », puis ceux écrits dans le texte (`#roman`).
+    #[must_use]
+    pub fn all_tags(&self) -> Vec<String> {
+        let mut tags = self.tags.clone();
+        for tag in text::hashtags(&self.text) {
+            if !tags.iter().any(|known| text::same_label(known, &tag)) {
+                tags.push(tag);
+            }
+        }
+        tags
     }
 
     pub(crate) fn link_mut(&mut self, folder: &str) -> Option<&mut Link> {

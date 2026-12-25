@@ -18,6 +18,8 @@ export interface SettingsActions {
   removeFolder: (id: string) => Promise<void>;
   setNewNotesToPhone: (value: boolean) => Promise<void>;
   importBackup: (path: string) => Promise<ImportReport>;
+  /** Tags déjà portés par une note, à proposer dans les règles. */
+  knownTags: () => readonly string[];
   /** Relit les réglages après un changement. */
   reload: () => Promise<AppInfo>;
 }
@@ -26,6 +28,21 @@ const pickFolder = (title: string) => open({ directory: true, title });
 
 function directionValue(control: HTMLSelectElement): Direction {
   return DIRECTIONS.find(([key]) => key === control.value)?.[0] ?? "both";
+}
+
+const fold = (tag: string) =>
+  tag
+    .normalize("NFD")
+    .replace(/^#|\p{M}/gu, "")
+    .toLowerCase();
+
+/** Tags d’une règle qu’aucune note ne porte : souvent une faute de frappe. */
+export function unknownTags(rule: readonly string[], known: readonly string[]): string[] {
+  const names = known.map(fold);
+  return rule.filter((tag) => {
+    const wanted = fold(tag);
+    return !names.some((name) => name === wanted || name.startsWith(`${wanted}/`));
+  });
 }
 
 export function openSettings(initial: AppInfo, actions: SettingsActions): void {
@@ -109,11 +126,31 @@ export function openSettings(initial: AppInfo, actions: SettingsActions): void {
       type: "text",
       value: folder?.ruleTags.join(", ") ?? "",
       autocomplete: "off",
+      attrs: { list: id("known-tags") },
     });
+    const suggestions = el("datalist", { id: id("known-tags") });
+    const suggest = (): void => {
+      // Une suggestion remplace tout le champ : elle reprend les tags déjà saisis.
+      const typed = splitLabels(tags.value.slice(0, tags.value.lastIndexOf(",") + 1));
+      suggestions.replaceChildren(
+        ...actions
+          .knownTags()
+          .filter((tag) => !typed.includes(tag))
+          .map((tag) => el("option", { value: [...typed, tag].join(", ") })),
+      );
+    };
+    tags.addEventListener("focus", suggest);
+    tags.addEventListener("input", suggest);
     const notebooks = el("input", {
       id: id("notebooks"),
       type: "text",
       value: folder?.ruleNotebooks.join(", ") ?? "",
+      autocomplete: "off",
+    });
+    const inbox = el("input", {
+      id: id("inbox"),
+      type: "text",
+      value: folder?.inbox ?? "",
       autocomplete: "off",
     });
     const writeTags = checkbox(
@@ -144,7 +181,17 @@ export function openSettings(initial: AppInfo, actions: SettingsActions): void {
         },
       ),
       field("Sens", direction),
-      field("Rattacher les notes portant ces tags", tags, "Séparez-les par des virgules."),
+      field(
+        "Sous-dossier des nouveaux fichiers",
+        inbox,
+        "Par exemple Inbox. Laissez vide pour les créer à la racine.",
+      ),
+      field(
+        "Rattacher les notes portant ces tags",
+        tags,
+        "Dans le champ Tags ou écrits #tag dans le texte. Séparez-les par des virgules.",
+      ),
+      suggestions,
       field("Rattacher les notes de ces carnets", notebooks, "Séparez-les par des virgules."),
       writeTags,
       el(
@@ -173,9 +220,13 @@ export function openSettings(initial: AppInfo, actions: SettingsActions): void {
           direction: directionValue(direction),
           ruleTags: splitLabels(tags.value),
           ruleNotebooks: splitLabels(notebooks.value),
+          inbox: inbox.value,
           writeTags: writeTags.querySelector("input")?.checked ?? false,
         });
-        return "Dossier enregistré.";
+        const unknown = unknownTags(splitLabels(tags.value), actions.knownTags());
+        return unknown.length > 0
+          ? `Dossier enregistré. Aucune note ne porte encore : ${unknown.join(", ")}. Vérifiez l’orthographe.`
+          : "Dossier enregistré.";
       });
     });
     return form;

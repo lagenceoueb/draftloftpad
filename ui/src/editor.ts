@@ -373,7 +373,11 @@ export class Editor {
         "div",
         { className: "fields" },
         field("Carnet", notebook, "Un nouveau nom crée le carnet."),
-        field("Tags", tags, "Séparez-les par des virgules."),
+        field(
+          "Tags",
+          tags,
+          "Séparez-les par des virgules. Un #tag écrit dans le texte compte aussi.",
+        ),
       ),
       el(
         "datalist",
@@ -444,8 +448,8 @@ export class Editor {
     else if (links.length > 0) state = `Liée à : ${links.map((l) => nameOf(l.folder)).join(", ")}.`;
     else if (note.phonePending && folders.some((folder) => folder.id === PHONE_FOLDER)) {
       state = note.title
-        ? "Partira vers le téléphone à la prochaine synchronisation."
-        : "Donnez-lui un titre pour l’envoyer vers le téléphone.";
+        ? "Partira à la prochaine synchronisation, vers le dossier prévu pour ses tags ou son carnet, sinon vers le téléphone."
+        : "Donnez-lui un titre pour la synchroniser.";
     }
 
     return [

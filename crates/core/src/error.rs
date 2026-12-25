@@ -43,6 +43,9 @@ pub enum Error {
     /// Un dossier doit avoir un nom.
     #[error("nom de dossier vide")]
     EmptyFolderName,
+    /// Le sous-dossier d'arrivée sort du dossier ou serait ignoré.
+    #[error("sous-dossier d'arrivée refusé")]
+    InvalidInbox,
     /// Une note doit avoir un titre pour cette opération.
     #[error("titre vide")]
     EmptyTitle,

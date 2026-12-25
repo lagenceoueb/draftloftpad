@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { splitLabels } from "../src/dom";
 import { renderMarkdown } from "../src/markdown";
 import { errorMessage, importMessage, syncMessage } from "../src/messages";
+import { unknownTags } from "../src/settings";
 import { formatTasks, parseTasks } from "../src/tasks";
 
 function html(markdown: string): string {
@@ -85,4 +86,10 @@ describe("messages", () => {
 
 it("sépare les tags saisis", () => {
   expect(splitLabels(" roman, , mer ")).toEqual(["roman", "mer"]);
+});
+
+it("signale un tag de règle qu'aucune note ne porte", () => {
+  const known = ["Étincelle/mer", "roman"];
+  expect(unknownTags(["#etincelle", "Roman"], known)).toEqual([]);
+  expect(unknownTags(["etincel"], known)).toEqual(["etincel"]);
 });

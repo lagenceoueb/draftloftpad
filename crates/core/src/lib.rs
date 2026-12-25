@@ -21,5 +21,5 @@ pub use library::{ConflictChoice, FolderInput, HistoryEntry, Library};
 pub use model::{
     Conflict, Direction, Folder, Link, Millis, Note, NoteId, PHONE_FOLDER, Placement, Settings,
 };
-pub use query::{Filter, NavCount, Navigation, NoteSummary};
+pub use query::{Filter, NavCount, Navigation, NoteSummary, SyncState};
 pub use sync::{Notice, SuspendedDeletion, SyncReport};

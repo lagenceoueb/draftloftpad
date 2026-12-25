@@ -65,6 +65,7 @@ export function renderNavigation(
       {},
       item({ kind: "all" }, "Toutes les notes", nav.all),
       nav.conflicts > 0 && item({ kind: "conflicts" }, "À trancher", nav.conflicts),
+      nav.notSynced > 0 && item({ kind: "notSynced" }, "Non synchronisées", nav.notSynced),
       item({ kind: "archived" }, "Archives", nav.archived),
       item({ kind: "trash" }, "Corbeille", nav.trash),
     ),

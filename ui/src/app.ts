@@ -24,6 +24,7 @@ export class App {
   private search = "";
   private currentId: string | null = null;
   private info: AppInfo | null = null;
+  private knownTags: string[] = [];
   private saveTimer: number | undefined;
   /** Les appels passent un par un : une saisie n'en double pas une autre. */
   private queue: Promise<unknown> = Promise.resolve();
@@ -130,6 +131,7 @@ export class App {
 
   private async refresh(): Promise<void> {
     const nav = await api.navigation();
+    this.knownTags = nav.tags.map(({ name }) => name);
     await clickFinished();
     byId("navigation").replaceChildren(
       ...renderNavigation(nav, this.info?.settings.folders ?? [], this.filter, {
@@ -479,6 +481,7 @@ export class App {
         await api.setNewNotesToPhone(value);
       },
       importBackup: (path) => api.importBackup(path),
+      knownTags: () => this.knownTags,
       reload: async () => {
         const info = await api.info();
         this.info = info;
