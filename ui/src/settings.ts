@@ -65,14 +65,17 @@ export function openSettings(initial: AppInfo, actions: SettingsActions): void {
           ? `Dossier : ${folder.path}`
           : "Choisissez le dossier où Quillpad écrit ses notes, tel qu’il arrive sur cet ordinateur.",
       ),
-      button(folder ? "Changer de dossier..." : "Choisir le dossier...", () => {
-        void run(async () => {
-          const path = await pickFolder("Dossier des notes Quillpad");
-          if (!path) return "";
-          await actions.setPhoneFolder(path, directionValue(direction));
-          return "Dossier enregistré.";
-        });
-      }),
+      button(
+        folder ? "Changer le dossier du téléphone..." : "Choisir le dossier du téléphone...",
+        () => {
+          void run(async () => {
+            const path = await pickFolder("Dossier des notes Quillpad");
+            if (!path) return "";
+            await actions.setPhoneFolder(path, directionValue(direction));
+            return "Dossier enregistré.";
+          });
+        },
+      ),
       folder ? field("Sens", direction) : null,
       checkbox(
         "new-notes-to-phone",
@@ -130,13 +133,16 @@ export function openSettings(initial: AppInfo, actions: SettingsActions): void {
           : "Donnez-lui le même nom sur tous vos ordinateurs.",
       ),
       pathText,
-      button("Choisir le dossier...", () => {
-        void pickFolder("Dossier à suivre").then((picked) => {
-          if (!picked) return;
-          path = picked;
-          pathText.textContent = `Dossier : ${picked}`;
-        });
-      }),
+      button(
+        folder ? `Changer le dossier « ${folder.name} »...` : "Choisir un autre dossier...",
+        () => {
+          void pickFolder("Dossier à suivre").then((picked) => {
+            if (!picked) return;
+            path = picked;
+            pathText.textContent = `Dossier : ${picked}`;
+          });
+        },
+      ),
       field("Sens", direction),
       field("Rattacher les notes portant ces tags", tags, "Séparez-les par des virgules."),
       field("Rattacher les notes de ces carnets", notebooks, "Séparez-les par des virgules."),
@@ -186,7 +192,7 @@ export function openSettings(initial: AppInfo, actions: SettingsActions): void {
         el(
           "p",
           {},
-          "Un dossier d’Obsidian ou d’ailleurs, où vos notes auront une copie liée. Les autres fichiers du dossier ne sont ni importés ni modifiés.",
+          "Un dossier d’Obsidian ou d’ailleurs, où vos notes auront une copie liée. Les fichiers qui s’y trouvent déjà ne sont ni importés ni modifiés : pour voir des notes existantes, choisissez leur dossier dans la partie « Téléphone ».",
         ),
         ...folders.map(folderForm),
         folderForm(null, folders.length),

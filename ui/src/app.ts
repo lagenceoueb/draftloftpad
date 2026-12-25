@@ -157,7 +157,12 @@ export class App {
     list.replaceChildren(
       renderNoteList(
         notes,
-        { filter: this.filter, search: this.search, currentId: this.currentId },
+        {
+          filter: this.filter,
+          search: this.search,
+          currentId: this.currentId,
+          phone: this.info?.settings.folders.find(({ id }) => id === PHONE_FOLDER),
+        },
         (id) => {
           this.open(id);
         },

@@ -406,6 +406,11 @@ dialog .folder {
 }
 
 @media (width <= 60rem) {
+  /* Laisse visible l'élément qui prend le focus au-dessus du message fixe. */
+  html {
+    scroll-padding-bottom: 4rem;
+  }
+
   body {
     height: auto;
     min-height: 100vh;
@@ -413,6 +418,13 @@ dialog .folder {
 
   .columns {
     grid-template-columns: 1fr;
+  }
+
+  /* Sans cela, le message de synchronisation reste sous le bas de la fenêtre. */
+  body > .status {
+    background: var(--surface);
+    bottom: 0;
+    position: sticky;
   }
 
   .columns > * + * {
