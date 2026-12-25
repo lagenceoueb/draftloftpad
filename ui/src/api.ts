@@ -1,0 +1,163 @@
+/** Types et appels vers le programme Rust. Les noms suivent `commands.rs`. */
+import { invoke } from "@tauri-apps/api/core";
+
+export const PHONE_FOLDER = "telephone";
+
+export type Direction = "both" | "folderToApp" | "appToFolder";
+
+export interface Folder {
+  id: string;
+  name: string;
+  path: string;
+  direction: Direction;
+  ruleTags: string[];
+  ruleNotebooks: string[];
+  writeTags: boolean;
+}
+
+export type FolderInput = Omit<Folder, "id">;
+
+export interface Settings {
+  folders: Folder[];
+  newNotesToPhone: boolean;
+}
+
+export interface AppInfo {
+  settings: Settings;
+  dataDir: string;
+  damaged: string[];
+  version: string;
+}
+
+export interface Placement {
+  folder: string;
+  path: string;
+}
+
+export interface Link extends Placement {
+  direction: Direction | null;
+  missingSince: number | null;
+  released: boolean;
+}
+
+export interface Note {
+  id: string;
+  title: string;
+  text: string;
+  revision: number;
+  tags: string[];
+  notebook: string | null;
+  pinned: boolean;
+  archived: boolean;
+  modifiedAt: number;
+  syncEnabled: boolean;
+  phonePending: boolean;
+  links: Link[];
+  conflict: { source: Placement | null; otherText: string } | null;
+  trashedAt: number | null;
+}
+
+export type Filter =
+  | { kind: "all" | "conflicts" | "archived" | "trash" }
+  | { kind: "notebook" | "tag" | "folder"; value: string };
+
+export interface NoteSummary {
+  id: string;
+  title: string;
+  excerpt: string;
+  tags: string[];
+  notebook: string | null;
+  pinned: boolean;
+  modifiedAt: number;
+  tasks: [done: number, total: number] | null;
+  conflict: boolean;
+  onPhone: boolean;
+  syncEnabled: boolean;
+}
+
+export interface NavCount {
+  name: string;
+  count: number;
+}
+
+export interface Navigation {
+  all: number;
+  conflicts: number;
+  archived: number;
+  trash: number;
+  notebooks: NavCount[];
+  tags: NavCount[];
+  folders: NavCount[];
+}
+
+export interface HistoryEntry {
+  replacedAt: number;
+  text: string;
+}
+
+export type ConflictChoice = "current" | "other" | "both";
+
+export type Notice =
+  | { kind: "folderUnavailable"; folder: string }
+  | { kind: "unreadable"; name: string }
+  | { kind: "keptAfterDeletion"; title: string; folder: string }
+  | { kind: "writeFailed"; title: string; message: string };
+
+export interface SyncReport {
+  created: number;
+  received: number;
+  sent: number;
+  trashed: number;
+  conflicts: number;
+  suspended: { folder: string; folderName: string; titles: string[] }[];
+  notices: Notice[];
+}
+
+export interface ImportReport {
+  created: number;
+  completed: number;
+  skippedDeleted: number;
+  skippedAttachments: number;
+  skippedReminders: number;
+}
+
+export const api = {
+  info: () => invoke<AppInfo>("info"),
+  navigation: () => invoke<Navigation>("navigation"),
+  listNotes: (filter: Filter, search: string) =>
+    invoke<NoteSummary[]>("list_notes", { filter, search }),
+  getNote: (id: string) => invoke<Note>("get_note", { id }),
+  createNote: (title: string, text: string) => invoke<string>("create_note", { title, text }),
+  saveText: (id: string, text: string, revision: number) =>
+    invoke<number>("save_text", { id, text, revision }),
+  renameNote: (id: string, title: string, renamePhoneFile: boolean) =>
+    invoke<null>("rename_note", { id, title, renamePhoneFile }),
+  setTags: (id: string, tags: string[]) => invoke<null>("set_tags", { id, tags }),
+  setNotebook: (id: string, notebook: string | null) =>
+    invoke<null>("set_notebook", { id, notebook }),
+  setPinned: (id: string, value: boolean) => invoke<null>("set_pinned", { id, value }),
+  setArchived: (id: string, value: boolean) => invoke<null>("set_archived", { id, value }),
+  setSyncEnabled: (id: string, value: boolean) => invoke<null>("set_sync_enabled", { id, value }),
+  setLinkDirection: (id: string, folder: string, direction: Direction | null) =>
+    invoke<null>("set_link_direction", { id, folder, direction }),
+  attach: (id: string, folder: string) => invoke<null>("attach", { id, folder }),
+  detach: (id: string, folder: string) => invoke<null>("detach", { id, folder }),
+  moveFromPhone: (id: string, folder: string) => invoke<null>("move_from_phone", { id, folder }),
+  trash: (id: string) => invoke<null>("trash_note", { id }),
+  restore: (id: string) => invoke<null>("restore_note", { id }),
+  purge: (id: string) => invoke<null>("purge_note", { id }),
+  resolveConflict: (id: string, choice: ConflictChoice) =>
+    invoke<string | null>("resolve_conflict", { id, choice }),
+  history: (id: string) => invoke<HistoryEntry[]>("history", { id }),
+  restoreVersion: (id: string, replacedAt: number) =>
+    invoke<null>("restore_version", { id, replacedAt }),
+  sync: () => invoke<SyncReport>("sync"),
+  confirmDeletions: (folder: string) => invoke<number>("confirm_deletions", { folder }),
+  rejectDeletions: (folder: string) => invoke<number>("reject_deletions", { folder }),
+  setPhoneFolder: (path: string, direction: Direction) =>
+    invoke<null>("set_phone_folder", { path, direction }),
+  setFolder: (input: FolderInput) => invoke<string>("set_folder", { input }),
+  removeFolder: (id: string) => invoke<null>("remove_folder", { id }),
+  setNewNotesToPhone: (value: boolean) => invoke<null>("set_new_notes_to_phone", { value }),
+  importBackup: (path: string) => invoke<ImportReport>("import_backup", { path }),
+};

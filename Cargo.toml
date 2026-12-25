@@ -1,0 +1,29 @@
+[workspace]
+resolver = "3"
+members = ["crates/core", "src-tauri"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+license = "GPL-3.0-or-later"
+authors = ["L'Agence Oueb"]
+repository = "https://github.com/lagenceoueb/draftloftpad"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+unwrap_used = "warn"
+expect_used = "warn"
+missing_errors_doc = "allow"
+# Les listes vides se lisent mieux avec is_empty().
+assert_is_empty = "allow"
+
+[profile.release]
+codegen-units = 1
+lto = true
+strip = true

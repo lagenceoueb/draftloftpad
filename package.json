@@ -1,0 +1,51 @@
+{
+  "name": "draftloftpad",
+  "private": true,
+  "version": "0.1.0",
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "app": "tauri dev",
+    "installer": "tauri build",
+    "tauri": "tauri",
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "test": "vitest run",
+    "types": "tsc",
+    "lint": "eslint . --max-warnings 0",
+    "lint:css": "stylelint \"ui/**/*.css\" --max-warnings 0",
+    "lint:html": "html-validate ui/index.html",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "check:ui": "npm run format:check && npm run types && npm run lint && npm run lint:css && npm run lint:html && npm test",
+    "check:rust": "cargo fmt --all --check && cargo clippy --workspace --all-targets --locked -- -D warnings && cargo test --workspace --locked",
+    "check": "npm run check:ui && npm run build && npm run check:rust"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "2.13.0",
+    "@tauri-apps/plugin-dialog": "2.9.0",
+    "@tauri-apps/plugin-opener": "2.7.3",
+    "markdown-it": "15.2.1"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@tauri-apps/cli": "2.13.1",
+    "@types/markdown-it": "14.2.0",
+    "@types/node": "22.20.8",
+    "axe-core": "4.14.1",
+    "eslint": "10.17.0",
+    "globals": "17.15.1",
+    "html-validate": "11.30.0",
+    "jsdom": "31.3.0",
+    "prettier": "3.10.3",
+    "stylelint": "18.3.0",
+    "stylelint-config-standard": "41.1.0",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.77.0",
+    "vite": "8.4.6",
+    "vitest": "5.1.2"
+  }
+}

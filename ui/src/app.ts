@@ -1,0 +1,462 @@
+/** Chef d'orchestre : relie les vues, l'éditeur et le programme Rust. */
+import {
+  api,
+  PHONE_FOLDER,
+  type AppInfo,
+  type Filter,
+  type NavCount,
+  type Note,
+  type SyncReport,
+} from "./api";
+import { ask, button, byId, clickFinished, el, openDialog } from "./dom";
+import { Editor } from "./editor";
+import { errorMessage, formatDate, noticeMessage, plural, syncMessage } from "./messages";
+import { renderNavigation } from "./navigation";
+import { renderNoteList } from "./note-list";
+import { openSettings } from "./settings";
+
+const SAVE_DELAY = 800;
+const SYNC_INTERVAL = 60_000;
+
+export class App {
+  private filter: Filter = { kind: "all" };
+  private filterLabel = "Toutes les notes";
+  private search = "";
+  private currentId: string | null = null;
+  private info: AppInfo | null = null;
+  private saveTimer: number | undefined;
+  /** Les appels passent un par un : une saisie n'en double pas une autre. */
+  private queue: Promise<unknown> = Promise.resolve();
+  private readonly editor = new Editor(byId("editor"), this.editorActions());
+
+  async start(): Promise<void> {
+    this.bindControls();
+    await this.run(async () => {
+      this.info = await api.info();
+      await this.refresh();
+    });
+    await this.sync(false);
+    window.setInterval(() => {
+      if (document.visibilityState === "visible") void this.sync(false);
+    }, SYNC_INTERVAL);
+    window.addEventListener("focus", () => void this.sync(false));
+  }
+
+  /** Enregistre tout ce qui est en cours de saisie, avant de quitter. */
+  async close(): Promise<void> {
+    await this.run(async () => {
+      await this.flush();
+      const title = this.editor.pendingTitle();
+      if (this.editor.note && title !== null) {
+        await api.renameNote(this.editor.note.id, title, false);
+      }
+    });
+  }
+
+  private bindControls(): void {
+    const onClick = (id: string, action: () => void) => {
+      byId(id).addEventListener("click", action);
+    };
+    onClick("new-note", () => void this.create(""));
+    onClick("new-list", () => void this.create("- [ ] "));
+    onClick("sync", () => void this.sync(true));
+    onClick("settings", () => {
+      this.openSettings();
+    });
+    const search = byId("search") as HTMLInputElement;
+    search.addEventListener("input", () => {
+      this.search = search.value;
+      void this.run(() => this.refreshList());
+    });
+    const shortcuts = new Map([
+      ["n", () => void this.create("")],
+      [
+        "f",
+        () => {
+          search.focus();
+        },
+      ],
+      ["s", () => void this.sync(true)],
+    ]);
+    document.addEventListener("keydown", (event) => {
+      if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return;
+      if (document.querySelector("dialog[open]")) return;
+      const action = shortcuts.get(event.key.toLowerCase());
+      if (!action) return;
+      event.preventDefault();
+      action();
+    });
+  }
+
+  private status(message: string): void {
+    byId("status").textContent = message;
+  }
+
+  /** Exécute une action à son tour et affiche son erreur éventuelle. */
+  private run(action: () => Promise<void>): Promise<void> {
+    const result = this.queue.then(action).catch((error: unknown) => {
+      this.status(errorMessage(error));
+    });
+    this.queue = result;
+    return result;
+  }
+
+  /** Agit sur la note ouverte, puis rafraîchit l'affichage. */
+  private onNote(action: (note: Note) => Promise<unknown>, done = ""): void {
+    const id = this.currentId;
+    void this.run(async () => {
+      await this.flush();
+      const { note } = this.editor;
+      if (!note) return;
+      if (note.id !== id) return;
+      await action(note);
+      await this.refresh();
+      this.status(done);
+    });
+  }
+
+  private async flush(): Promise<void> {
+    window.clearTimeout(this.saveTimer);
+    const pending = this.editor.takePending();
+    if (!pending) return;
+    try {
+      const revision = await api.saveText(pending.id, pending.text, pending.revision);
+      this.editor.saved(pending.id, revision);
+    } catch (error) {
+      this.editor.failed(pending.id, pending.text);
+      throw error;
+    }
+  }
+
+  private async refresh(): Promise<void> {
+    const nav = await api.navigation();
+    await clickFinished();
+    byId("navigation").replaceChildren(
+      ...renderNavigation(nav, this.info?.settings.folders ?? [], this.filter, {
+        open: (filter, label) => {
+          this.filter = filter;
+          this.filterLabel = label;
+          void this.run(() => this.refresh());
+        },
+        drop: (id, target) => {
+          this.drop(id, target);
+        },
+      }),
+    );
+    await this.refreshList();
+    await this.refreshNote(nav.notebooks);
+  }
+
+  private async refreshList(): Promise<void> {
+    const notes = await api.listNotes(this.filter, this.search);
+    await clickFinished();
+    byId("notes-title").textContent = `${this.filterLabel} (${notes.length})`;
+    const list = byId("notes-list");
+    const active = document.activeElement;
+    const focused = active && list.contains(active) ? active.getAttribute("data-note") : null;
+    list.replaceChildren(
+      renderNoteList(
+        notes,
+        { filter: this.filter, search: this.search, currentId: this.currentId },
+        (id) => {
+          this.open(id);
+        },
+      ),
+    );
+    if (focused) list.querySelector<HTMLElement>(`[data-note="${CSS.escape(focused)}"]`)?.focus();
+  }
+
+  private async refreshNote(notebooks: NavCount[]): Promise<void> {
+    const note = this.currentId === null ? null : await api.getNote(this.currentId);
+    await clickFinished();
+    this.editor.show(note, {
+      folders: this.info?.settings.folders ?? [],
+      notebooks: notebooks.map(({ name }) => name),
+    });
+    document.title = note ? `${note.title || "Sans titre"} | draftLoftPad` : "draftLoftPad";
+  }
+
+  private open(id: string): void {
+    void this.run(async () => {
+      await this.flush();
+      this.currentId = id;
+      await this.refresh();
+    });
+  }
+
+  private create(text: string): Promise<void> {
+    return this.run(async () => {
+      await this.flush();
+      const id = await api.createNote("", text);
+      const { filter } = this;
+      if (filter.kind === "notebook") await api.setNotebook(id, filter.value);
+      else if (filter.kind === "tag") await api.setTags(id, [filter.value]);
+      else {
+        this.filter = { kind: "all" };
+        this.filterLabel = "Toutes les notes";
+      }
+      this.currentId = id;
+      await this.refresh();
+      this.editor.focusTitle();
+      this.status("Note créée.");
+    });
+  }
+
+  private drop(id: string, target: { kind: "notebook" | "folder"; value: string }): void {
+    void this.run(async () => {
+      await this.flush();
+      if (target.kind === "notebook") await api.setNotebook(id, target.value);
+      else await api.attach(id, target.value);
+      await this.refresh();
+      this.status(target.kind === "notebook" ? "Note rangée." : "Note rattachée.");
+    });
+  }
+
+  // ---- Synchronisation ---------------------------------------------------
+
+  private async sync(announce: boolean): Promise<void> {
+    await this.run(async () => {
+      await this.flush();
+      if (this.info?.settings.folders.length === 0) {
+        if (announce) {
+          this.status(
+            "Aucun dossier à synchroniser. Choisissez celui de Quillpad dans les réglages.",
+          );
+        }
+        return;
+      }
+      const report = await api.sync();
+      await this.refresh();
+      this.showReport(report);
+      const changed =
+        report.created + report.received + report.sent + report.trashed + report.conflicts > 0;
+      if (announce || changed) this.status(syncMessage(report));
+    });
+  }
+
+  private showReport(report: SyncReport): void {
+    const answer = (action: () => Promise<number>, done: (count: number) => string) => () => {
+      void this.run(async () => {
+        const count = await action();
+        this.showReport({ ...(await api.sync()) });
+        await this.refresh();
+        this.status(done(count));
+      });
+    };
+    byId("notices").replaceChildren(
+      ...report.suspended.map(({ folder, folderName, titles }) =>
+        el(
+          "section",
+          { className: "notice", attrs: { role: "alert" } },
+          el(
+            "p",
+            {},
+            `${plural(titles.length, "fichier a disparu", "fichiers ont disparu")} d’un coup du dossier « ${folderName} ». Aucune note n’est effacée sans votre accord.`,
+          ),
+          el(
+            "details",
+            {},
+            el("summary", {}, "Voir les notes"),
+            el("ul", {}, ...titles.map((title) => el("li", {}, title || "Sans titre"))),
+          ),
+          el(
+            "div",
+            { className: "actions" },
+            button(
+              "Garder les notes et réécrire les fichiers",
+              answer(
+                () => api.rejectDeletions(folder),
+                (count) => `${plural(count, "fichier réécrit", "fichiers réécrits")}.`,
+              ),
+            ),
+            button(
+              "Mettre les notes à la corbeille",
+              answer(
+                () => api.confirmDeletions(folder),
+                (count) => `${plural(count, "note", "notes")} à la corbeille.`,
+              ),
+            ),
+          ),
+        ),
+      ),
+      ...report.notices.map((notice) => el("p", { className: "notice" }, noticeMessage(notice))),
+    );
+  }
+
+  // ---- Note ouverte ------------------------------------------------------
+
+  private editorActions() {
+    return {
+      edited: () => {
+        window.clearTimeout(this.saveTimer);
+        this.saveTimer = window.setTimeout(() => {
+          void this.run(async () => {
+            await this.flush();
+            await this.refreshList();
+          });
+        }, SAVE_DELAY);
+      },
+      rename: (title: string) => {
+        void this.rename(title);
+      },
+      setTags: (tags: string[]) => {
+        this.onNote((note) => api.setTags(note.id, tags), "Tags enregistrés.");
+      },
+      setNotebook: (notebook: string | null) => {
+        this.onNote(
+          (note) => api.setNotebook(note.id, notebook),
+          notebook ? `Note rangée dans « ${notebook} ».` : "Note sortie du carnet.",
+        );
+      },
+      togglePinned: () => {
+        this.onNote((note) => api.setPinned(note.id, !note.pinned));
+      },
+      toggleArchived: () => {
+        this.onNote((note) => api.setArchived(note.id, !note.archived));
+      },
+      trash: () => {
+        this.onNote(async (note) => {
+          await api.trash(note.id);
+          this.currentId = null;
+        }, "Note mise à la corbeille. Ses fichiers seront supprimés à la prochaine synchronisation.");
+      },
+      restore: () => {
+        this.onNote((note) => api.restore(note.id), "Note restaurée.");
+      },
+      purge: () => {
+        void this.purge();
+      },
+      showHistory: () => {
+        this.onNote((note) => this.showHistory(note));
+      },
+      resolve: (choice: "current" | "other" | "both") => {
+        this.onNote((note) => api.resolveConflict(note.id, choice), "Choix enregistré.");
+      },
+      setSyncEnabled: (value: boolean) => {
+        this.onNote((note) => api.setSyncEnabled(note.id, value));
+      },
+      setDirection: (folder: string, direction: "both" | "folderToApp" | "appToFolder" | null) => {
+        this.onNote((note) => api.setLinkDirection(note.id, folder, direction));
+      },
+      attach: (folder: string) => {
+        this.onNote(async (note) => {
+          await api.attach(note.id, folder);
+          this.showReport(await api.sync());
+        }, "Note rattachée.");
+      },
+      detach: (folder: string) => {
+        this.onNote(
+          (note) => api.detach(note.id, folder),
+          "Note détachée. Le fichier est resté en place.",
+        );
+      },
+      moveFromPhone: (folder: string) => {
+        this.onNote(
+          (note) => api.moveFromPhone(note.id, folder),
+          "Note déplacée. Quillpad la mettra à la corbeille du téléphone.",
+        );
+      },
+    };
+  }
+
+  private async rename(title: string): Promise<void> {
+    const { note } = this.editor;
+    if (!note) return;
+    let renamePhoneFile = false;
+    const onPhone = note.links.some((link) => link.folder === PHONE_FOLDER && !link.released);
+    if (onPhone && note.syncEnabled) {
+      const answer = await ask(
+        "Renommer aussi le fichier du téléphone ?",
+        "Quillpad y verrait une nouvelle note, sans ses tags, son carnet ni ses rappels, et mettrait l’ancienne à la corbeille.",
+        [
+          ["here", "Renommer ici seulement"],
+          ["everywhere", "Renommer partout"],
+        ],
+      );
+      if (answer === null) {
+        const input = byId("note-title") as HTMLInputElement;
+        input.value = note.title;
+        return;
+      }
+      renamePhoneFile = answer === "everywhere";
+    }
+    await this.run(async () => {
+      await this.flush();
+      await api.renameNote(note.id, title, renamePhoneFile);
+      await this.refresh();
+    });
+  }
+
+  private async purge(): Promise<void> {
+    const { note } = this.editor;
+    if (!note) return;
+    const title = note.title || "Sans titre";
+    const answer = await ask(
+      `Supprimer « ${title} » ?`,
+      "Cette action est définitive : la note et ses anciennes versions seront effacées de cet ordinateur.",
+      [["delete", "Supprimer la note"]],
+    );
+    if (answer === null) return;
+    this.onNote(async () => {
+      await api.purge(note.id);
+      this.currentId = null;
+    }, "Note supprimée.");
+  }
+
+  private async showHistory(note: Note): Promise<void> {
+    const entries = await api.history(note.id);
+    const dialog = openDialog(
+      "Anciennes versions",
+      el(
+        "p",
+        {},
+        entries.length > 0
+          ? "Textes remplacés depuis un fichier ou lors d’un choix entre deux versions, 20 au plus."
+          : "Aucune ancienne version. L’application en garde une quand un fichier remplace votre texte.",
+      ),
+      ...entries.map((entry) =>
+        el(
+          "details",
+          {},
+          el("summary", {}, `Remplacée le ${formatDate(entry.replacedAt)}`),
+          el("pre", {}, entry.text),
+          button("Reprendre cette version", () => {
+            dialog.close();
+            this.onNote(
+              (current) => api.restoreVersion(current.id, entry.replacedAt),
+              "Version reprise.",
+            );
+          }),
+        ),
+      ),
+      button("Fermer", () => {
+        dialog.close();
+      }),
+    );
+  }
+
+  private openSettings(): void {
+    if (!this.info) return;
+    openSettings(this.info, {
+      setPhoneFolder: async (path, direction) => {
+        await api.setPhoneFolder(path, direction);
+      },
+      setFolder: async (input) => {
+        await api.setFolder(input);
+      },
+      removeFolder: async (id) => {
+        await api.removeFolder(id);
+      },
+      setNewNotesToPhone: async (value) => {
+        await api.setNewNotesToPhone(value);
+      },
+      importBackup: (path) => api.importBackup(path),
+      reload: async () => {
+        const info = await api.info();
+        this.info = info;
+        void this.sync(false);
+        return info;
+      },
+    });
+  }
+}

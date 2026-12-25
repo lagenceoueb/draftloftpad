@@ -1,0 +1,240 @@
+/** Réglages : dossiers, import et raccourcis. */
+import { open } from "@tauri-apps/plugin-dialog";
+
+import {
+  PHONE_FOLDER,
+  type AppInfo,
+  type Direction,
+  type Folder,
+  type FolderInput,
+  type ImportReport,
+} from "./api";
+import { button, checkbox, el, field, openDialog, select, splitLabels } from "./dom";
+import { DIRECTIONS, errorMessage, importMessage } from "./messages";
+
+export interface SettingsActions {
+  setPhoneFolder: (path: string, direction: Direction) => Promise<void>;
+  setFolder: (input: FolderInput) => Promise<void>;
+  removeFolder: (id: string) => Promise<void>;
+  setNewNotesToPhone: (value: boolean) => Promise<void>;
+  importBackup: (path: string) => Promise<ImportReport>;
+  /** Relit les réglages après un changement. */
+  reload: () => Promise<AppInfo>;
+}
+
+const pickFolder = (title: string) => open({ directory: true, title });
+
+function directionValue(control: HTMLSelectElement): Direction {
+  return DIRECTIONS.find(([key]) => key === control.value)?.[0] ?? "both";
+}
+
+export function openSettings(initial: AppInfo, actions: SettingsActions): void {
+  const content = el("div", {});
+  const message = el("p", { className: "status", attrs: { role: "status" } });
+  const dialog = openDialog("Réglages", content, message);
+
+  /** Lance une action, affiche son résultat et redessine les réglages. */
+  const run = async (action: () => Promise<string>): Promise<void> => {
+    try {
+      const result = await action();
+      draw(await actions.reload());
+      message.textContent = result;
+    } catch (error) {
+      message.textContent = errorMessage(error);
+    }
+  };
+
+  const phone = (info: AppInfo): HTMLElement => {
+    const folder = info.settings.folders.find(({ id }) => id === PHONE_FOLDER);
+    const direction = select("phone-direction", DIRECTIONS, folder?.direction ?? "both");
+    direction.addEventListener("change", () => {
+      if (!folder) return;
+      void run(async () => {
+        await actions.setPhoneFolder(folder.path, directionValue(direction));
+        return "Sens enregistré.";
+      });
+    });
+    return el(
+      "section",
+      {},
+      el("h3", {}, "Téléphone"),
+      el(
+        "p",
+        {},
+        folder
+          ? `Dossier : ${folder.path}`
+          : "Choisissez le dossier où Quillpad écrit ses notes, tel qu’il arrive sur cet ordinateur.",
+      ),
+      button(folder ? "Changer de dossier..." : "Choisir le dossier...", () => {
+        void run(async () => {
+          const path = await pickFolder("Dossier des notes Quillpad");
+          if (!path) return "";
+          await actions.setPhoneFolder(path, directionValue(direction));
+          return "Dossier enregistré.";
+        });
+      }),
+      folder ? field("Sens", direction) : null,
+      checkbox(
+        "new-notes-to-phone",
+        "Envoyer les nouvelles notes vers le téléphone",
+        info.settings.newNotesToPhone,
+        (value) => {
+          void run(async () => {
+            await actions.setNewNotesToPhone(value);
+            return "Choix enregistré.";
+          });
+        },
+      ),
+    );
+  };
+
+  const folderForm = (folder: Folder | null, index: number): HTMLElement => {
+    const id = (name: string) => `folder-${index}-${name}`;
+    let path = folder?.path ?? "";
+    const pathText = el("p", {}, path ? `Dossier : ${path}` : "Aucun dossier choisi.");
+    const name = el("input", {
+      id: id("name"),
+      type: "text",
+      required: true,
+      value: folder?.name ?? "",
+      readOnly: folder !== null,
+      autocomplete: "off",
+    });
+    const direction = select(id("direction"), DIRECTIONS, folder?.direction ?? "both");
+    const tags = el("input", {
+      id: id("tags"),
+      type: "text",
+      value: folder?.ruleTags.join(", ") ?? "",
+      autocomplete: "off",
+    });
+    const notebooks = el("input", {
+      id: id("notebooks"),
+      type: "text",
+      value: folder?.ruleNotebooks.join(", ") ?? "",
+      autocomplete: "off",
+    });
+    const writeTags = checkbox(
+      id("write-tags"),
+      "Écrire les tags en tête de fichier, pour Obsidian",
+      folder?.writeTags ?? false,
+    );
+    const form = el(
+      "form",
+      { className: "folder" },
+      el("h4", {}, folder?.name ?? "Nouveau dossier"),
+      field(
+        "Nom",
+        name,
+        folder
+          ? "Le nom relie vos ordinateurs : il ne change plus."
+          : "Donnez-lui le même nom sur tous vos ordinateurs.",
+      ),
+      pathText,
+      button("Choisir le dossier...", () => {
+        void pickFolder("Dossier à suivre").then((picked) => {
+          if (!picked) return;
+          path = picked;
+          pathText.textContent = `Dossier : ${picked}`;
+        });
+      }),
+      field("Sens", direction),
+      field("Rattacher les notes portant ces tags", tags, "Séparez-les par des virgules."),
+      field("Rattacher les notes de ces carnets", notebooks, "Séparez-les par des virgules."),
+      writeTags,
+      el(
+        "div",
+        { className: "actions" },
+        el("button", { type: "submit", className: "primary" }, folder ? "Enregistrer" : "Ajouter"),
+        folder &&
+          button("Retirer des réglages", () => {
+            void run(async () => {
+              await actions.removeFolder(folder.id);
+              return `« ${folder.name} » retiré. Ses fichiers sont restés en place.`;
+            });
+          }),
+      ),
+    );
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      if (!path) {
+        message.textContent = "Choisissez d’abord le dossier sur le disque.";
+        return;
+      }
+      void run(async () => {
+        await actions.setFolder({
+          name: name.value,
+          path,
+          direction: directionValue(direction),
+          ruleTags: splitLabels(tags.value),
+          ruleNotebooks: splitLabels(notebooks.value),
+          writeTags: writeTags.querySelector("input")?.checked ?? false,
+        });
+        return "Dossier enregistré.";
+      });
+    });
+    return form;
+  };
+
+  const draw = (info: AppInfo): void => {
+    const folders = info.settings.folders.filter(({ id }) => id !== PHONE_FOLDER);
+    content.replaceChildren(
+      phone(info),
+      el(
+        "section",
+        {},
+        el("h3", {}, "Autres dossiers"),
+        el(
+          "p",
+          {},
+          "Un dossier d’Obsidian ou d’ailleurs, où vos notes auront une copie liée. Les autres fichiers du dossier ne sont ni importés ni modifiés.",
+        ),
+        ...folders.map(folderForm),
+        folderForm(null, folders.length),
+      ),
+      el(
+        "section",
+        {},
+        el("h3", {}, "Sauvegarde Quillpad"),
+        el(
+          "p",
+          {},
+          "Elle apporte vos carnets et vos tags, absents des fichiers synchronisés. Synchronisez d’abord, pour que les notes déjà présentes soient complétées.",
+        ),
+        button("Importer une sauvegarde...", () => {
+          void run(async () => {
+            const path = await open({
+              title: "Sauvegarde Quillpad",
+              filters: [{ name: "Sauvegarde Quillpad", extensions: ["zip"] }],
+            });
+            return path ? importMessage(await actions.importBackup(path)) : "";
+          });
+        }),
+      ),
+      el(
+        "section",
+        {},
+        el("h3", {}, "Raccourcis clavier"),
+        el("p", {}, "Ctrl (ou Cmd) + N crée une note, + F cherche, + S enregistre et synchronise."),
+      ),
+      el(
+        "section",
+        {},
+        el("h3", {}, "À propos"),
+        el("p", {}, `draftLoftPad ${info.version}, logiciel libre sous licence GPL v3.`),
+        el("p", {}, "Compatible avec Quillpad, sans lien avec ses auteurs."),
+        el("p", {}, `Dossier de données : ${info.dataDir}`),
+        info.damaged.length > 0
+          ? el(
+              "p",
+              { className: "notice" },
+              `Fiches illisibles, mises de côté : ${info.damaged.join(", ")}`,
+            )
+          : null,
+      ),
+      button("Fermer", () => {
+        dialog.close();
+      }),
+    );
+  };
+  draw(initial);
+}

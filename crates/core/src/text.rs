@@ -1,0 +1,241 @@
+//! Traitements du texte : empreinte, en-tête YAML, ressemblance, recherche.
+
+use std::collections::HashMap;
+use std::fmt::Write as _;
+
+use sha2::{Digest, Sha256};
+use unicode_normalization::{UnicodeNormalization, char::is_combining_mark};
+
+/// Retire la marque BOM et ramène les fins de ligne Windows à `\n`.
+pub(crate) fn normalize(text: &str) -> String {
+    text.strip_prefix('\u{feff}')
+        .unwrap_or(text)
+        .replace("\r\n", "\n")
+}
+
+/// Empreinte SHA-256 du texte.
+pub(crate) fn fingerprint(text: &str) -> String {
+    Sha256::digest(text.as_bytes())
+        .iter()
+        .fold(String::with_capacity(64), |mut hex, byte| {
+            let _ = write!(hex, "{byte:02x}");
+            hex
+        })
+}
+
+/// Sépare l'en-tête YAML, ligne vide suivante comprise, du corps du texte.
+pub(crate) fn split_frontmatter(text: &str) -> (Option<&str>, &str) {
+    if !text.starts_with("---\n") {
+        return (None, text);
+    }
+    let mut offset = 4;
+    for line in text[4..].split_inclusive('\n') {
+        offset += line.len();
+        if line.trim_end() == "---" {
+            let end = offset + usize::from(text[offset..].starts_with('\n'));
+            return (Some(&text[..end]), &text[end..]);
+        }
+    }
+    (None, text)
+}
+
+/// Met à jour les tags d'un en-tête YAML sans toucher aux autres clés.
+///
+/// Les tags ajoutés dans Obsidian sont gardés. Seuls ceux que l'application
+/// avait écrits (`written`) disparaissent s'ils ne sont plus dans `tags`.
+pub(crate) fn merge_tags(
+    header: Option<&str>,
+    written: &[String],
+    tags: &[String],
+) -> Option<String> {
+    let inner: Vec<&str> = header
+        .map(|raw| {
+            raw.trim_end()
+                .trim_start_matches("---\n")
+                .trim_end_matches("---")
+                .lines()
+                .collect()
+        })
+        .unwrap_or_default();
+
+    let mut others = Vec::new();
+    let mut existing = Vec::new();
+    let mut in_tags = false;
+    for line in inner {
+        if let Some(inline) = line.strip_prefix("tags:") {
+            in_tags = true;
+            let inline = inline.trim().trim_start_matches('[').trim_end_matches(']');
+            existing.extend(inline.split(',').map(unquote).filter(|tag| !tag.is_empty()));
+        } else if in_tags && line.trim_start().starts_with('-') {
+            existing.push(unquote(line.trim_start().trim_start_matches('-')));
+        } else {
+            in_tags = false;
+            others.push(line);
+        }
+    }
+
+    let written: Vec<String> = written.iter().map(|tag| obsidian_tag(tag)).collect();
+    let mut merged: Vec<String> = existing
+        .into_iter()
+        .filter(|tag| !written.contains(tag))
+        .collect();
+    for tag in tags.iter().map(|tag| obsidian_tag(tag)) {
+        if !merged.contains(&tag) {
+            merged.push(tag);
+        }
+    }
+
+    if merged.is_empty() && others.iter().all(|line| line.trim().is_empty()) {
+        return None;
+    }
+    let mut result = String::from("---\n");
+    for line in others {
+        let _ = writeln!(result, "{line}");
+    }
+    if !merged.is_empty() {
+        result.push_str("tags:\n");
+        for tag in merged {
+            let escaped = tag.replace('\\', "\\\\").replace('"', "\\\"");
+            let _ = writeln!(result, "  - \"{escaped}\"");
+        }
+    }
+    result.push_str("---\n\n");
+    Some(result)
+}
+
+fn unquote(value: &str) -> String {
+    value
+        .trim()
+        .trim_matches(['"', '\''])
+        .replace("\\\"", "\"")
+        .replace("\\\\", "\\")
+}
+
+/// Obsidian refuse les espaces dans un tag.
+fn obsidian_tag(tag: &str) -> String {
+    tag.split_whitespace().collect::<Vec<_>>().join("-")
+}
+
+/// Part des lignes communes à deux textes, de 0 à 100.
+pub(crate) fn similarity(a: &str, b: &str) -> usize {
+    let lines = |text: &str| -> Vec<String> {
+        text.lines()
+            .map(|line| line.trim().to_owned())
+            .filter(|line| !line.is_empty())
+            .collect()
+    };
+    let (a, b) = (lines(a), lines(b));
+    let longest = a.len().max(b.len());
+    if longest == 0 {
+        return 0;
+    }
+    let mut counts: HashMap<&str, usize> = HashMap::new();
+    for line in &a {
+        *counts.entry(line).or_default() += 1;
+    }
+    let common = b
+        .iter()
+        .filter(|line| {
+            counts.get_mut(line.as_str()).is_some_and(|count| {
+                let found = *count > 0;
+                *count = count.saturating_sub(1);
+                found
+            })
+        })
+        .count();
+    common * 100 / longest
+}
+
+/// Texte sans accents ni majuscules, pour la recherche.
+pub(crate) fn fold(text: &str) -> String {
+    text.nfd()
+        .filter(|c| !is_combining_mark(*c))
+        .flat_map(char::to_lowercase)
+        .map(|c| if c == '’' { '\'' } else { c })
+        .collect()
+}
+
+/// Nombre de tâches faites et total, si le texte est une liste de tâches.
+///
+/// Reprend la règle de Quillpad : chaque ligne non vide est une case à cocher.
+pub(crate) fn task_progress(text: &str) -> Option<(usize, usize)> {
+    let mut done = 0;
+    let mut total = 0;
+    for line in text.lines().filter(|line| !line.trim().is_empty()) {
+        let rest = line
+            .trim_start()
+            .strip_prefix(['-', '+', '*'])?
+            .trim_start()
+            .strip_prefix('[')?;
+        let mut chars = rest.chars();
+        let mark = chars.next()?;
+        if !matches!(mark, ' ' | 'x' | 'X') || chars.next() != Some(']') {
+            return None;
+        }
+        total += 1;
+        done += usize::from(mark != ' ');
+    }
+    (total > 0).then_some((done, total))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn tags(values: &[&str]) -> Vec<String> {
+        values.iter().map(|&v| v.to_owned()).collect()
+    }
+
+    #[test]
+    fn normalizes_windows_files() {
+        assert_eq!(normalize("\u{feff}a\r\nb"), "a\nb");
+    }
+
+    #[test]
+    fn splits_the_header_from_the_body() {
+        let (header, body) = split_frontmatter("---\nstatut: brouillon\n---\n\nCorps");
+        assert_eq!(header, Some("---\nstatut: brouillon\n---\n\n"));
+        assert_eq!(body, "Corps");
+        assert_eq!(split_frontmatter("---\nsans fin"), (None, "---\nsans fin"));
+        assert_eq!(split_frontmatter("Corps"), (None, "Corps"));
+    }
+
+    #[test]
+    fn keeps_other_keys_and_tags_added_in_obsidian() {
+        let header = "---\nstatut: brouillon\ntags: [ajout, ancien]\ndate: 2026\n---\n\n";
+        let merged = merge_tags(Some(header), &tags(&["ancien"]), &tags(&["nouveau roman"]));
+        assert_eq!(
+            merged.as_deref(),
+            Some(
+                "---\nstatut: brouillon\ndate: 2026\ntags:\n  - \"ajout\"\n  - \"nouveau-roman\"\n---\n\n"
+            )
+        );
+    }
+
+    #[test]
+    fn merged_header_is_stable() {
+        let once = merge_tags(None, &[], &tags(&["a", "b"]));
+        let twice = merge_tags(once.as_deref(), &tags(&["a", "b"]), &tags(&["a", "b"]));
+        assert_eq!(once, twice);
+        assert_eq!(merge_tags(once.as_deref(), &tags(&["a", "b"]), &[]), None);
+    }
+
+    #[test]
+    fn measures_shared_lines() {
+        assert_eq!(similarity("a\nb\nc\nd", "a\nb\nc\ne"), 75);
+        assert_eq!(similarity("a", "b"), 0);
+        assert_eq!(similarity("", ""), 0);
+    }
+
+    #[test]
+    fn search_ignores_accents_and_case() {
+        assert_eq!(fold("L’ÉTÉ"), "l'ete");
+    }
+
+    #[test]
+    fn recognizes_task_lists() {
+        assert_eq!(task_progress("- [x] un\n- [ ] deux\n"), Some((1, 2)));
+        assert_eq!(task_progress("- [ ] un\ntexte"), None);
+        assert_eq!(task_progress(""), None);
+    }
+}

@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>draftLoftPad</title>
+    <link rel="stylesheet" href="./styles.css">
+    <script type="module" src="./src/main.ts"></script>
+  </head>
+  <body>
+    <a class="skip-link" href="#editor">Aller à la note</a>
+    <header class="top-bar">
+      <h1>draftLoftPad</h1>
+      <search>
+        <label for="search">Rechercher</label>
+        <input id="search" name="search" type="search" autocomplete="off">
+      </search>
+      <div class="actions">
+        <button id="new-note" type="button" class="primary">Créer une note</button>
+        <button id="new-list" type="button">Créer une liste</button>
+        <button id="sync" type="button">Synchroniser</button>
+        <button id="settings" type="button">Réglages</button>
+      </div>
+    </header>
+    <div id="notices"></div>
+    <div class="columns">
+      <nav id="navigation" aria-label="Carnets, tags et dossiers"></nav>
+      <section id="notes" aria-labelledby="notes-title">
+        <h2 id="notes-title">Notes</h2>
+        <div id="notes-list"></div>
+      </section>
+      <main id="editor" tabindex="-1"></main>
+    </div>
+    <p id="status" role="status" class="status"></p>
+  </body>
+</html>

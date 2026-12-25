@@ -1,0 +1,74 @@
+/** Liste des notes de la vue ouverte. */
+import type { Filter, NoteSummary } from "./api";
+import { el } from "./dom";
+import { formatDate } from "./messages";
+import { DRAG_TYPE } from "./navigation";
+
+function emptyMessage(filter: Filter, search: string): string {
+  if (search.trim()) return "Aucune note ne contient tous ces mots. Essayez avec moins de mots.";
+  switch (filter.kind) {
+    case "all":
+      return "Aucune note pour l’instant. Créez-en une, ou choisissez le dossier de Quillpad dans les réglages.";
+    case "archived":
+      return "Aucune note archivée. Archivez une note pour la sortir de la liste sans l’effacer.";
+    case "trash":
+      return "La corbeille est vide. Les notes effacées ici ou sur le téléphone y arrivent.";
+    case "conflicts":
+      return "Aucun conflit. Une note modifiée à deux endroits à la fois apparaîtra ici.";
+    case "folder":
+      return "Aucune note dans ce dossier. Ouvrez une note, puis « Synchronisation », pour la rattacher.";
+    default:
+      return "Aucune note ici.";
+  }
+}
+
+function details(note: NoteSummary): string {
+  return [
+    formatDate(note.modifiedAt),
+    note.conflict && "deux versions à trancher",
+    note.pinned && "épinglée",
+    note.tasks && `${note.tasks[0]} sur ${note.tasks[1]} faites`,
+    note.onPhone && (note.syncEnabled ? "sur le téléphone" : "synchronisation suspendue"),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+export function renderNoteList(
+  notes: readonly NoteSummary[],
+  view: { filter: Filter; search: string; currentId: string | null },
+  open: (id: string) => void,
+): HTMLElement {
+  if (notes.length === 0) {
+    return el("p", { className: "empty" }, emptyMessage(view.filter, view.search));
+  }
+  return el(
+    "ul",
+    {},
+    ...notes.map((note) => {
+      const item = el(
+        "button",
+        {
+          type: "button",
+          draggable: view.filter.kind !== "trash",
+          attrs: {
+            "data-note": note.id,
+            "aria-current": note.id === view.currentId ? "true" : null,
+          },
+          onclick: () => {
+            open(note.id);
+          },
+        },
+        el("strong", {}, note.title || "Sans titre"),
+        note.tasks === null && note.excerpt
+          ? el("span", { className: "excerpt" }, note.excerpt)
+          : null,
+        el("span", { className: "details" }, details(note)),
+      );
+      item.addEventListener("dragstart", (event) => {
+        event.dataTransfer?.setData(DRAG_TYPE, note.id);
+      });
+      return el("li", {}, item);
+    }),
+  );
+}

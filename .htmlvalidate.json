@@ -1,0 +1,4 @@
+{
+  "extends": ["html-validate:recommended", "html-validate:document", "html-validate:a11y"],
+  "rules": { "doctype-style": ["error", { "style": "lowercase" }], "require-sri": "off" }
+}
