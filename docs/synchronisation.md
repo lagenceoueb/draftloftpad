@@ -23,7 +23,9 @@ Si vous déplacez vous-même un fichier dans Obsidian vers un dossier suivi, l�
 
 ## Ranger les notes selon leurs tags
 
-Dans les réglages, chaque dossier peut recevoir les notes qui portent certains tags. Un tag compte s’il est dans le champ « Tags » ou écrit dans le texte, comme `#étincelle`. Les accents et les majuscules ne comptent pas, et `#étincelle/mer` suit la règle de `étincelle`. « # Titre », avec une espace, reste un titre.
+Dans les réglages, chaque dossier peut recevoir les notes qui portent certains tags. Un tag compte s’il est dans le champ « Tags » ou écrit dans le texte, comme `#étincelle`. Les accents et les majuscules ne comptent pas, et `#étincelle/mer` suit la règle de `étincelle`. « # Titre », avec une espace, reste un titre. Le champ de la règle propose les tags déjà portés par vos notes, et les réglages signalent un tag que personne ne porte.
+
+Un tag posé avec le bouton de Quillpad n’est pas écrit dans le fichier : l’application ne le voit pas, sauf en important une sauvegarde. Pour ranger une note depuis le téléphone, écrivez le tag dans son texte.
 
 Une note créée dans l’application avec ce tag va dans ce dossier seulement. Sans tag prévu, elle va dans le dossier du téléphone. Une note venue du téléphone y garde son original, et le dossier en reçoit une copie liée.
 

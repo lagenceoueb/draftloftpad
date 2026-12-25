@@ -235,3 +235,15 @@ it("nomme le dossier concerné sur chaque bouton de choix", () => {
     "Choisir un autre dossier...",
   ]);
 });
+
+it("propose les tags connus dans la règle d'un dossier", () => {
+  click("Réglages");
+  const input = document.querySelector<HTMLInputElement>("#folder-1-tags");
+  if (!input) throw new Error("champ absent");
+  const options = () => [...(input.list?.options ?? [])].map(({ value }) => value);
+  input.dispatchEvent(new Event("focus"));
+  expect(options()).toEqual(["roman"]);
+  input.value = "essai, ";
+  input.dispatchEvent(new Event("input"));
+  expect(options()).toEqual(["essai, roman"]);
+});
