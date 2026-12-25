@@ -9,6 +9,7 @@ use crate::error::{Error, Result};
 use crate::fsio;
 use crate::model::{
     Conflict, Direction, Folder, Link, Millis, Note, NoteColor, NoteId, PHONE_FOLDER, Settings,
+    TagBox,
 };
 use crate::names;
 use crate::storage::Storage;
@@ -142,6 +143,19 @@ impl Library {
     /// Choisit si les nouvelles notes partent d'office vers le téléphone.
     pub fn set_new_notes_to_phone(&mut self, value: bool) -> Result<()> {
         self.settings.new_notes_to_phone = value;
+        self.storage.save_settings(&self.settings)
+    }
+
+    /// Choisit le tag de la case montrée dans les notes. Vide, il la retire.
+    pub fn set_tag_box(&mut self, tag: &str, name: &str) -> Result<()> {
+        self.settings.tag_box = if tag.trim().is_empty() {
+            None
+        } else {
+            Some(TagBox {
+                tag: text::valid_tag(tag).ok_or(Error::InvalidTag)?,
+                name: name.trim().to_owned(),
+            })
+        };
         self.storage.save_settings(&self.settings)
     }
 
@@ -581,6 +595,32 @@ impl Library {
                 note.tags.retain(|tag| !follows(tag));
             }
         })
+    }
+
+    /// Le texte de la note porte-t-il le tag de la case ? `None` sans case.
+    pub fn tag_box_checked(&self, id: &str) -> Result<Option<bool>> {
+        let note = self.note(id)?;
+        let tag_box = self.settings.tag_box.as_ref();
+        Ok(tag_box.map(|TagBox { tag, .. }| text::has_tag(&note.text, tag)))
+    }
+
+    /// Écrit le tag de la case dans le texte, ou l'en retire. L'ancien texte
+    /// reste dans l'historique.
+    pub fn check_tag_box(&mut self, id: &str, value: bool, now: Millis) -> Result<()> {
+        let TagBox { tag, .. } = self.settings.tag_box.clone().ok_or(Error::InvalidTag)?;
+        let note = self.note(id)?;
+        let body = if value {
+            text::with_tag(&note.text, &tag)
+        } else {
+            text::without_tag(&note.text, &tag)
+        };
+        if body == note.text {
+            return Ok(());
+        }
+        let revision = note.revision;
+        self.storage.push_history(id, &note.text, now)?;
+        self.save_text(id, &body, revision, now)?;
+        Ok(())
     }
 
     /// Garde la note dans l'application seulement : ses fichiers sont

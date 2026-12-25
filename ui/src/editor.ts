@@ -9,6 +9,7 @@ import {
   type FolderRule,
   type Note,
   type NoteColor,
+  type TagBox,
 } from "./api";
 import { chooseColor } from "./colors";
 import { button, checkbox, el, field, select, splitLabels } from "./dom";
@@ -26,6 +27,8 @@ export interface EditorActions {
   setTags: (tags: string[]) => void;
   /** Pose ou retire le tag d'un dossier, ce qui y déplace la note ou l'en sort. */
   setFolderRule: (folder: string, on: boolean) => void;
+  /** Écrit le tag de la case dans le texte, ou l'en retire. */
+  checkTagBox: (on: boolean) => void;
   setNotebook: (notebook: string | null) => void;
   setColor: (color: NoteColor) => void;
   togglePinned: () => void;
@@ -46,6 +49,8 @@ export interface EditorContext {
   folders: readonly Folder[];
   notebooks: readonly string[];
   rules: readonly FolderRule[];
+  /** Case des réglages, et son état pour cette note. */
+  tagBox: (TagBox & { checked: boolean }) | null;
 }
 
 export class Editor {
@@ -132,8 +137,10 @@ export class Editor {
     this.region("conflict", [note.conflict, note.text], () => this.conflict(note));
     this.region("tools", this.toolsKey(note), () => this.tools(note));
     this.region("head", [note.title, note.trashedAt], () => this.head(note));
-    this.region("rules", [context.rules, note.localOnly, readOnly], () =>
-      readOnly || note.localOnly ? [] : this.rules(context.rules),
+    this.region("rules", [context.tagBox, context.rules, note.localOnly, readOnly], () =>
+      readOnly
+        ? []
+        : [...this.tagBox(context.tagBox), ...(note.localOnly ? [] : this.rules(context.rules))],
     );
     this.region("body", this.bodyKey(note), () => this.body(note));
     this.region(
@@ -427,6 +434,14 @@ export class Editor {
     );
   }
 
+  /** Case d'un tag écrit dans le texte : le fichier reste où il est. */
+  private tagBox(tagBox: EditorContext["tagBox"]): HTMLElement[] {
+    if (!tagBox) return [];
+    const { tag, name, checked } = tagBox;
+    const label = name ? `Afficher dans ${name} (#${tag})` : `Ajouter #${tag}`;
+    return [checkbox("tag-box", label, checked, this.actions.checkTagBox)];
+  }
+
   /** Une case par dossier qui attend un tag : cocher suffit pour y envoyer la note. */
   private rules(rules: readonly FolderRule[]): HTMLElement[] {
     return rules.map(({ folder, name, tag, state }) => {
@@ -481,7 +496,7 @@ export class Editor {
         field(
           "Tags",
           tags,
-          "Séparez-les par des virgules. Un #tag écrit dans le texte compte aussi.",
+          "Séparez-les par des virgules. Le téléphone et son dossier reçoivent seulement les #tags écrits dans le texte.",
         ),
       ),
       el(

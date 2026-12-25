@@ -8,7 +8,8 @@ Ce qui change pour vous à chaque version. Les numéros suivent la [gestion sém
 - Une note n’a plus qu’un seul fichier. Quand un tag la range dans un autre dossier, son fichier y est déplacé.
 - Les notes s’affichent en grille et s’écrivent directement dans la note.
 - Vous pouvez donner une couleur de fond à une note. Le téléphone ne la voit pas.
-- Une case dans la note pose ou retire le tag d’un dossier.
+- Une case dans la note écrit un tag dans son texte, par exemple `#ecriture`. Une base d’Obsidian peut réunir ces notes sans déplacer leur fichier. Réglez le tag et le nom de la case dans « Réglages ».
+- Une autre case envoie la note vers le dossier qui attend son tag.
 - Un paquet `.deb` installe l’application sous Debian, Ubuntu et Linux Mint.
 - L’application cite Quillpad, dont elle s’inspire.
 

@@ -20,7 +20,7 @@ pub use import::ImportReport;
 pub use library::{ConflictChoice, FolderInput, FolderRule, HistoryEntry, Library, RuleState};
 pub use model::{
     AppliedRule, Conflict, Departure, Direction, Folder, Link, Millis, Note, NoteColor, NoteId,
-    PHONE_FOLDER, Placement, Settings,
+    PHONE_FOLDER, Placement, Settings, TagBox,
 };
 pub use query::{Filter, NavCount, Navigation, NoteSummary, SyncState};
 pub use sync::{Notice, Relocation, SuspendedDeletion, SyncReport};

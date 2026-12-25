@@ -15,8 +15,8 @@ use draftloftpad_core::{
     Settings, SyncReport,
 };
 use serde::Serialize;
-use tauri::State;
 use tauri::ipc::Invoke;
+use tauri::{AppHandle, State};
 
 use crate::updates;
 
@@ -61,7 +61,7 @@ pub struct AppInfo {
     settings: Settings,
     data_dir: PathBuf,
     damaged: Vec<PathBuf>,
-    version: &'static str,
+    version: String,
 }
 
 fn now() -> Millis {
@@ -91,6 +91,8 @@ pub fn handler() -> impl Fn(Invoke) -> bool + Send + Sync + 'static {
         attach,
         folder_rules,
         set_folder_rule,
+        tag_box_checked,
+        check_tag_box,
         keep_local,
         trash_note,
         restore_note,
@@ -106,6 +108,7 @@ pub fn handler() -> impl Fn(Invoke) -> bool + Send + Sync + 'static {
         set_folder,
         remove_folder,
         set_new_notes_to_phone,
+        set_tag_box,
         import_backup,
         updates::check_update,
         updates::download_update,
@@ -114,13 +117,13 @@ pub fn handler() -> impl Fn(Invoke) -> bool + Send + Sync + 'static {
 }
 
 #[tauri::command(async)]
-fn info(state: State<'_, AppState>) -> Result<AppInfo> {
+fn info(app: AppHandle, state: State<'_, AppState>) -> Result<AppInfo> {
     state.with(|library| {
         Ok(AppInfo {
             settings: library.settings().clone(),
             data_dir: state.data_dir.clone(),
             damaged: library.damaged().to_vec(),
-            version: env!("CARGO_PKG_VERSION"),
+            version: app.package_info().version.to_string(),
         })
     })
 }
@@ -220,6 +223,16 @@ fn set_folder_rule(state: State<'_, AppState>, id: &str, folder: &str, value: bo
 }
 
 #[tauri::command(async)]
+fn tag_box_checked(state: State<'_, AppState>, id: &str) -> Result<Option<bool>> {
+    state.with(|library| library.tag_box_checked(id))
+}
+
+#[tauri::command(async)]
+fn check_tag_box(state: State<'_, AppState>, id: &str, value: bool) -> Result<()> {
+    state.with(|library| library.check_tag_box(id, value, now()))
+}
+
+#[tauri::command(async)]
 fn keep_local(state: State<'_, AppState>, id: &str) -> Result<()> {
     state.with(|library| library.keep_local(id, now()))
 }
@@ -299,6 +312,11 @@ fn remove_folder(state: State<'_, AppState>, id: &str) -> Result<()> {
 #[tauri::command(async)]
 fn set_new_notes_to_phone(state: State<'_, AppState>, value: bool) -> Result<()> {
     state.with(|library| library.set_new_notes_to_phone(value))
+}
+
+#[tauri::command(async)]
+fn set_tag_box(state: State<'_, AppState>, tag: &str, name: &str) -> Result<()> {
+    state.with(|library| library.set_tag_box(tag, name))
 }
 
 #[tauri::command(async)]

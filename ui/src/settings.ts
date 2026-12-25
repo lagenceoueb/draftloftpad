@@ -18,6 +18,7 @@ export interface SettingsActions {
   setFolder: (input: FolderInput) => Promise<void>;
   removeFolder: (id: string) => Promise<void>;
   setNewNotesToPhone: (value: boolean) => Promise<void>;
+  setTagBox: (tag: string, name: string) => Promise<void>;
   importBackup: (path: string) => Promise<ImportReport>;
   /** Tags déjà portés par une note, à proposer dans les règles. */
   knownTags: () => readonly string[];
@@ -107,6 +108,42 @@ export function openSettings(initial: AppInfo, actions: SettingsActions): void {
         },
       ),
     );
+  };
+
+  const tagBoxForm = ({ settings: { tagBox } }: AppInfo): HTMLElement => {
+    const tag = el("input", {
+      id: "tag-box-tag",
+      type: "text",
+      value: tagBox?.tag ?? "",
+      autocomplete: "off",
+    });
+    const name = el("input", {
+      id: "tag-box-name",
+      type: "text",
+      value: tagBox?.name ?? "",
+      autocomplete: "off",
+    });
+    const form = el(
+      "form",
+      {},
+      el("h3", {}, "Case à cocher dans les notes"),
+      el(
+        "p",
+        {},
+        "Cochée, elle écrit un tag dans le texte de la note. Une base d’Obsidian peut alors l’afficher. Le fichier ne change pas de dossier et reste sur le téléphone.",
+      ),
+      field("Tag à écrire", tag, "Par exemple : ecriture. Laissez vide pour retirer la case."),
+      field("Nom de la base dans Obsidian", name, "Il sert de libellé à la case."),
+      el("button", { type: "submit", className: "primary" }, "Enregistrer la case"),
+    );
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      void run(async () => {
+        await actions.setTagBox(tag.value, name.value);
+        return tag.value.trim() ? "Case enregistrée." : "Case retirée.";
+      });
+    });
+    return form;
   };
 
   const folderForm = (folder: Folder | null, index: number): HTMLElement => {
@@ -242,6 +279,7 @@ export function openSettings(initial: AppInfo, actions: SettingsActions): void {
     content.replaceChildren(
       el("section", {}, el("h3", {}, "Apparence"), field("Thème", theme)),
       phone(info),
+      tagBoxForm(info),
       el(
         "section",
         {},
