@@ -18,6 +18,8 @@ use serde::Serialize;
 use tauri::State;
 use tauri::ipc::Invoke;
 
+use crate::updates;
+
 /// Bibliothèque ouverte à la première demande : une erreur d'ouverture
 /// arrive ainsi jusqu'à l'interface, qui peut l'expliquer.
 pub struct AppState {
@@ -105,6 +107,9 @@ pub fn handler() -> impl Fn(Invoke) -> bool + Send + Sync + 'static {
         remove_folder,
         set_new_notes_to_phone,
         import_backup,
+        updates::check_update,
+        updates::download_update,
+        updates::install_update,
     ]
 }
 

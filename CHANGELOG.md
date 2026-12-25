@@ -1,0 +1,19 @@
+# Journal des versions
+
+Ce qui change pour vous à chaque version. Les numéros suivent la [gestion sémantique de version](https://semver.org/lang/fr/).
+
+## 0.2.0
+
+- Le bouton « Mise à jour », en bas de la fenêtre, cherche une nouvelle version sur GitHub. Il affiche ce qu’elle change et vous demande votre accord. Sous Windows et macOS, l’application installe la version et se relance. Sous Linux, elle ouvre la page de téléchargement.
+- Une note n’a plus qu’un seul fichier. Quand un tag la range dans un autre dossier, son fichier y est déplacé.
+- Les notes s’affichent en grille et s’écrivent directement dans la note.
+- Vous pouvez donner une couleur de fond à une note. Le téléphone ne la voit pas.
+- Une case dans la note pose ou retire le tag d’un dossier.
+- Un paquet `.deb` installe l’application sous Debian, Ubuntu et Linux Mint.
+- L’application cite Quillpad, dont elle s’inspire.
+
+La version pour macOS n’a pas encore été essayée. La version 0.1.0 ne sait pas se mettre à jour : installez celle-ci par-dessus.
+
+## 0.1.0
+
+Version d’essai, non publiée : notes, listes, carnets, tags, recherche, import de Quillpad et synchronisation.

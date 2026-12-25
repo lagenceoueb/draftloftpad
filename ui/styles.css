@@ -754,6 +754,14 @@ pre {
   text-decoration: underline;
 }
 
+.credits a {
+  color: inherit;
+}
+
+.release-notes {
+  white-space: pre-wrap;
+}
+
 .licence {
   font-size: var(--size-small);
   max-height: none;
