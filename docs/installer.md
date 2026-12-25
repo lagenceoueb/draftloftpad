@@ -16,24 +16,26 @@ Windows et macOS vérifient la signature des applications, un certificat payant 
 
 ## Windows
 
-1. Ouvrez le fichier `draftLoftPad_0.1.0_x64-setup.exe`.
+1. Ouvrez le fichier `draftLoftPad_0.2.0_x64-setup.exe`.
 2. Si Windows affiche « Windows a protégé votre ordinateur », cliquez sur « Informations complémentaires », puis sur « Exécuter quand même ».
 3. Suivez l’installation. Elle ne demande pas de droits d’administrateur.
 
 ## macOS
 
-1. Ouvrez le fichier `draftLoftPad_0.1.0_universal.dmg` et glissez l’application dans « Applications ».
+Nous n’avons pas encore essayé cette version sur un Mac. Ces étapes viennent de la documentation d’Apple.
+
+1. Ouvrez le fichier `draftLoftPad_0.2.0_universal.dmg` et glissez l’application dans « Applications ».
 2. Lancez-la. macOS refuse de l’ouvrir : fermez le message.
 3. Ouvrez « Réglages Système », puis « Confidentialité et sécurité ». En bas de la page, cliquez sur « Ouvrir quand même » et confirmez.
 
 ## Debian, Ubuntu et Linux Mint
 
-Le fichier `draftLoftPad_0.1.0_amd64.deb` s’installe comme les autres paquets, avec les droits d’administrateur.
+Le fichier `draftLoftPad_0.2.0_amd64.deb` s’installe comme les autres paquets, avec les droits d’administrateur.
 
 Ouvrez un terminal dans le dossier du fichier. Cette commande installe l’application et les bibliothèques dont elle a besoin :
 
 ```sh
-sudo apt install ./draftLoftPad_0.1.0_amd64.deb
+sudo apt install ./draftLoftPad_0.2.0_amd64.deb
 ```
 
 Gardez `./` : sans lui, `apt` cherche le paquet dans les dépôts du système. L’application apparaît ensuite dans le menu, sous « draftLoftPad ».
@@ -45,6 +47,14 @@ sudo apt remove draft-loft-pad
 ```
 
 Vos notes et vos réglages restent en place.
+
+## Mettre à jour
+
+En bas de la fenêtre, cliquez sur « Mise à jour », puis sur « Rechercher une mise à jour ». L’application ne cherche jamais seule. Elle interroge GitHub, affiche ce que la nouvelle version change et attend votre accord.
+
+Sous Windows et macOS, elle enregistre vos notes, installe la version et se relance. Sous Linux, elle ouvre la page de téléchargement : installez le paquet comme la première fois, par-dessus l’ancien.
+
+La version 0.1.0 n’a pas ce bouton. Installez la suivante à la main, vos notes restent en place.
 
 ## Premier réglage
 

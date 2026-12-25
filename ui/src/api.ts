@@ -134,6 +134,14 @@ export interface FolderRule {
   state: "off" | "field" | "text";
 }
 
+/** Version plus récente que celle qui est installée. */
+export interface AvailableUpdate {
+  version: string;
+  notes: string;
+  /** Faux si l'application ne peut pas l'installer elle-même. */
+  installable: boolean;
+}
+
 export interface SyncReport {
   created: number;
   received: number;
@@ -197,5 +205,8 @@ export const api = {
   setFolder: (input: FolderInput) => invoke<string>("set_folder", { input }),
   removeFolder: (id: string) => invoke<null>("remove_folder", { id }),
   setNewNotesToPhone: (value: boolean) => invoke<null>("set_new_notes_to_phone", { value }),
+  checkUpdate: () => invoke<AvailableUpdate | null>("check_update"),
+  downloadUpdate: (version: string) => invoke<null>("download_update", { version }),
+  installUpdate: () => invoke<null>("install_update"),
   importBackup: (path: string) => invoke<ImportReport>("import_backup", { path }),
 };

@@ -284,7 +284,11 @@ export function openSettings(initial: AppInfo, actions: SettingsActions): void {
         {},
         el("h3", {}, "À propos"),
         el("p", {}, `draftLoftPad ${info.version}, logiciel libre sous licence GPL v3.`),
-        el("p", {}, "Compatible avec Quillpad, sans lien avec ses auteurs."),
+        el(
+          "p",
+          {},
+          "Inspiré de Quillpad et compatible avec lui. Projet indépendant, sans lien avec ses auteurs.",
+        ),
         el("p", {}, `Dossier de données : ${info.dataDir}`),
         info.damaged.length > 0
           ? el(
