@@ -29,3 +29,5 @@ L’application n’envoie rien et ne se connecte à aucun serveur. Elle lit et 
 ## Licence
 
 [GPL v3](LICENSE) ou ultérieure, comme Quillpad. Publié par L’Agence Oueb.
+
+Les dessins de `ui/drawings` sont de JmS, sous licence [CC BY-SA 4.0](ui/drawings/LICENCE.md).

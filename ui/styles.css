@@ -1,15 +1,18 @@
-/* Gris du logo de L'Agence Oueb, police du système : aucun fichier à charger. */
+/* Couleurs et traits des dessins de Jm, police du système : aucune police à charger. */
 :root {
   color-scheme: light dark;
 
-  --text: light-dark(#3d3c3c, #ececec);
-  --text-soft: light-dark(#626161, #b9b8b8);
-  --surface: light-dark(#fff, #242323);
-  --surface-alt: light-dark(#f2f2f2, #302f2f);
-  --line: light-dark(#c9c8c8, #575656);
-  --control-line: light-dark(#7a7979, #979696);
-  --accent: light-dark(#3d3c3c, #ececec);
-  --on-accent: light-dark(#fff, #242323);
+  --text: light-dark(#191919, #f8f8f8);
+  --text-soft: light-dark(#5a5557, #cbbfc1);
+  --surface: light-dark(#f8f8f8, #1f1b1c);
+  --surface-alt: light-dark(#f5e6e8, #33262a);
+  --card: light-dark(#fff, #2a2426);
+  --menu: light-dark(#e7c3c9, #4a2f35);
+  --line: light-dark(#191919, #cbbfc1);
+  --control-line: var(--line);
+  --accent: var(--text);
+  --highlight: #f5b684;
+  --on-highlight: #191919;
 
   font-family: system-ui, sans-serif;
   font-size: 100%;
@@ -37,8 +40,9 @@ h4 {
   margin: 0;
 }
 
-h1 {
-  font-size: 1.25rem;
+h1 svg {
+  display: block;
+  height: 2rem;
 }
 
 h2 {
@@ -69,12 +73,12 @@ button,
 input,
 select,
 textarea {
-  background: var(--surface);
-  border: 1px solid var(--control-line);
-  border-radius: 0.25rem;
+  background: var(--card);
+  border: 2px solid var(--control-line);
+  border-radius: 0.625rem;
   color: inherit;
   font: inherit;
-  min-height: 2.25rem;
+  min-height: 2.75rem;
   padding: 0.25rem 0.75rem;
 }
 
@@ -96,8 +100,13 @@ button:hover {
 }
 
 button.primary {
-  background: var(--accent);
-  color: var(--on-accent);
+  background: var(--highlight);
+  color: var(--on-highlight);
+  font-weight: 600;
+}
+
+button.primary:hover {
+  background: var(--highlight);
 }
 
 summary {
@@ -112,6 +121,23 @@ pre {
   overflow: auto;
   padding: 0.75rem;
   white-space: pre-wrap;
+}
+
+.drawing {
+  display: block;
+  flex: none;
+}
+
+.drawing[hidden] {
+  display: none;
+}
+
+/* Sur fond sombre, un liseré clair garde le trait noir visible, façon autocollant. */
+@media (prefers-color-scheme: dark) {
+  .drawing {
+    filter: drop-shadow(1px 0 0 #f8f8f8) drop-shadow(-1px 0 0 #f8f8f8) drop-shadow(0 1px 0 #f8f8f8)
+      drop-shadow(0 -1px 0 #f8f8f8);
+  }
 }
 
 .skip-link {
@@ -138,23 +164,31 @@ pre {
 
 .top-bar {
   align-items: center;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 2px solid var(--line);
   display: flex;
   flex-wrap: wrap;
-  gap: 0.75rem 1.5rem;
-  padding: 0.75rem 1rem;
+  gap: 0.5rem 1rem;
+  padding: 0.5rem 1rem;
+}
+
+.brand {
+  align-items: center;
+  display: flex;
+  gap: 0.25rem;
 }
 
 .top-bar search {
   align-items: center;
   display: flex;
-  flex: 1 1 16rem;
+  flex: 1 1 14rem;
   gap: 0.5rem;
+  min-width: 0;
 }
 
 .top-bar input {
   flex: 1;
   min-width: 0;
+  width: 100%;
 }
 
 .actions {
@@ -166,7 +200,7 @@ pre {
 .columns {
   display: grid;
   flex: 1;
-  grid-template-columns: minmax(11rem, 1fr) minmax(15rem, 1.5fr) minmax(20rem, 4fr);
+  grid-template-columns: minmax(14.5rem, 1fr) minmax(15rem, 1.3fr) minmax(20rem, 3fr);
   min-height: 0;
 }
 
@@ -175,8 +209,9 @@ pre {
   padding: 1rem;
 }
 
-.columns > * + * {
-  border-left: 1px solid var(--line);
+#navigation {
+  background: var(--menu);
+  padding: 1rem 0.75rem;
 }
 
 #navigation h2 {
@@ -186,27 +221,43 @@ pre {
 
 #navigation button,
 #notes-list button {
-  border-color: transparent;
   text-align: left;
   width: 100%;
 }
 
 #navigation button {
+  align-items: center;
+  background: none;
+  border-color: transparent;
   display: flex;
-  justify-content: space-between;
+  gap: 0.5rem;
+  min-height: 3.25rem;
+  padding: 0 0.75rem 0 0.375rem;
 }
 
-#navigation button[aria-current],
-#notes-list button[aria-current] {
-  background: var(--surface-alt);
-  border-left: 4px solid var(--accent);
+#navigation .label {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+#navigation button[aria-current] {
+  background: var(--surface);
+  border-color: var(--line);
+  font-weight: 700;
+}
+
+#notes-list button[aria-current],
+#notes-list button[aria-current] .excerpt,
+#notes-list button[aria-current] .details {
+  background: var(--highlight);
+  color: var(--on-highlight);
 }
 
 #navigation button.drop-target {
   border: 2px dashed var(--accent);
 }
 
-.count,
 .excerpt,
 .details,
 .hint,
@@ -219,7 +270,7 @@ pre {
 }
 
 #notes-list li + li {
-  border-top: 1px solid var(--line);
+  margin-top: 0.625rem;
 }
 
 #notes-list button {
@@ -243,6 +294,32 @@ pre {
   display: flex;
   flex-direction: column;
   gap: 1rem;
+}
+
+.welcome {
+  display: grid;
+  gap: 1rem;
+  justify-items: center;
+  margin: auto;
+  text-align: center;
+}
+
+.scene {
+  align-items: end;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.note-head {
+  align-items: end;
+  display: flex;
+  gap: 1rem;
+}
+
+.note-head .field {
+  flex: 1;
+  min-width: 0;
 }
 
 #editor:focus-visible {
@@ -364,13 +441,14 @@ pre {
   grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
 }
 
-.status {
-  min-height: 2.5rem;
-  padding: 0.5rem 1rem;
-}
-
-body > .status {
-  border-top: 1px solid var(--line);
+.status-bar {
+  align-items: center;
+  background: var(--surface);
+  border-top: 2px solid var(--line);
+  display: flex;
+  gap: 0.5rem;
+  min-height: 3.5rem;
+  padding: 0.125rem 1rem;
 }
 
 dialog {
@@ -417,22 +495,33 @@ dialog .folder {
   }
 
   .columns {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(13rem, 1fr) minmax(0, 2fr);
+    grid-template-rows: auto 1fr;
+  }
+
+  #navigation {
+    grid-row: span 2;
   }
 
   /* Sans cela, le message de synchronisation reste sous le bas de la fenêtre. */
-  body > .status {
-    background: var(--surface);
+  .status-bar {
     bottom: 0;
     position: sticky;
   }
 
-  .columns > * + * {
-    border-left: 0;
-    border-top: 1px solid var(--line);
-  }
-
   #notes {
     max-height: 50vh;
+  }
+}
+
+@media (width <= 45rem) {
+  .columns {
+    align-content: start;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+  }
+
+  #navigation {
+    grid-row: auto;
   }
 }

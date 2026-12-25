@@ -1,6 +1,7 @@
 /** Menu : vues, carnets, tags et dossiers. */
 import { PHONE_FOLDER, type Filter, type Folder, type NavCount, type Navigation } from "./api";
 import { el } from "./dom";
+import { drawing, drawingFor } from "./drawings";
 
 export interface NavigationActions {
   open: (filter: Filter, label: string) => void;
@@ -30,7 +31,8 @@ export function renderNavigation(
           actions.open(filter, label);
         },
       },
-      el("span", {}, label),
+      drawing(drawingFor(filter), 44),
+      el("span", { className: "label" }, label),
       " ",
       el("span", { className: "count" }, String(count)),
     );

@@ -9,6 +9,7 @@ import {
   type SyncReport,
 } from "./api";
 import { ask, button, byId, clickFinished, el, openDialog } from "./dom";
+import { enveloppe, prise } from "./drawings";
 import { Editor } from "./editor";
 import { errorMessage, formatDate, noticeMessage, plural, syncMessage } from "./messages";
 import { renderNavigation } from "./navigation";
@@ -35,6 +36,7 @@ export class App {
     await this.run(async () => {
       this.info = await api.info();
       await this.refresh();
+      if (this.info.settings.folders.length === 0) this.status("Aucun dossier choisi.");
     });
     await this.sync(false);
     window.setInterval(() => {
@@ -89,14 +91,18 @@ export class App {
     });
   }
 
-  private status(message: string): void {
+  /** Affiche un message. Une erreur se passe de personnage, le vide aussi. */
+  private status(message: string, failed = false): void {
     byId("status").textContent = message;
+    const image = byId("status-drawing") as HTMLImageElement;
+    image.hidden = failed || message === "";
+    image.src = this.info?.settings.folders.length === 0 ? prise : enveloppe;
   }
 
   /** Exécute une action à son tour et affiche son erreur éventuelle. */
   private run(action: () => Promise<void>): Promise<void> {
     const result = this.queue.then(action).catch((error: unknown) => {
-      this.status(errorMessage(error));
+      this.status(errorMessage(error), true);
     });
     this.queue = result;
     return result;
