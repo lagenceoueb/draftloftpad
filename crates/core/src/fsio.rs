@@ -126,7 +126,7 @@ pub(crate) fn scan(root: &Path, max_depth: usize, excluded: &[PathBuf]) -> Resul
 }
 
 /// Chemin relatif avec des `/` et des accents composés.
-fn relative_key(relative: &Path) -> Option<String> {
+pub(crate) fn relative_key(relative: &Path) -> Option<String> {
     let parts: Option<Vec<String>> = relative
         .components()
         .map(|part| match part {

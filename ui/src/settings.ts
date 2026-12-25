@@ -116,6 +116,12 @@ export function openSettings(initial: AppInfo, actions: SettingsActions): void {
       value: folder?.ruleNotebooks.join(", ") ?? "",
       autocomplete: "off",
     });
+    const inbox = el("input", {
+      id: id("inbox"),
+      type: "text",
+      value: folder?.inbox ?? "",
+      autocomplete: "off",
+    });
     const writeTags = checkbox(
       id("write-tags"),
       "Écrire les tags en tête de fichier, pour Obsidian",
@@ -144,7 +150,16 @@ export function openSettings(initial: AppInfo, actions: SettingsActions): void {
         },
       ),
       field("Sens", direction),
-      field("Rattacher les notes portant ces tags", tags, "Séparez-les par des virgules."),
+      field(
+        "Sous-dossier des nouveaux fichiers",
+        inbox,
+        "Par exemple Inbox. Laissez vide pour les créer à la racine.",
+      ),
+      field(
+        "Rattacher les notes portant ces tags",
+        tags,
+        "Dans le champ Tags ou écrits #tag dans le texte. Séparez-les par des virgules.",
+      ),
       field("Rattacher les notes de ces carnets", notebooks, "Séparez-les par des virgules."),
       writeTags,
       el(
@@ -173,6 +188,7 @@ export function openSettings(initial: AppInfo, actions: SettingsActions): void {
           direction: directionValue(direction),
           ruleTags: splitLabels(tags.value),
           ruleNotebooks: splitLabels(notebooks.value),
+          inbox: inbox.value,
           writeTags: writeTags.querySelector("input")?.checked ?? false,
         });
         return "Dossier enregistré.";

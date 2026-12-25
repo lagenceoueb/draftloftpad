@@ -735,12 +735,27 @@ impl Library {
     }
 
     /// Envoie les nouvelles notes au téléphone et applique les règles.
+    ///
+    /// Une note créée ici et visée par une règle va dans le dossier de la
+    /// règle seulement. Une note venue du téléphone y garde son original.
     fn attach_automatically(&mut self, scans: &Scans, now: Millis) -> Result<()> {
         let mut wanted: BTreeSet<(NoteId, String)> = BTreeSet::new();
         for note in self.notes.values() {
             if !note.is_live() || !note.sync_enabled || note.local_only || note.conflict.is_some() {
                 continue;
             }
+            let is_new = note.phone_pending && note.links.is_empty();
+            // Le titre donne le nom du fichier, et le tag peut être en cours
+            // de saisie : on attend une pause.
+            let ready = !note.title.is_empty() && now - note.modified_at >= NEW_NOTE_PAUSE;
+            // Même absent du disque, le dossier d'une règle reste la destination.
+            let ruled = is_new
+                && self.settings.folders.iter().any(|folder| {
+                    !folder.is_phone()
+                        && folder.direction.writes()
+                        && !note.detached_from.contains(&folder.id)
+                        && matches_rules(note, folder)
+                });
             for folder in &self.settings.folders {
                 let known = note.link(&folder.id).is_some()
                     || note
@@ -752,11 +767,9 @@ impl Library {
                     continue;
                 }
                 let due = if folder.is_phone() {
-                    note.phone_pending
-                        && !note.title.is_empty()
-                        && now - note.modified_at >= NEW_NOTE_PAUSE
+                    note.phone_pending && ready && !ruled
                 } else {
-                    matches_rules(note, folder)
+                    (ready || !is_new) && matches_rules(note, folder)
                 };
                 if due {
                     wanted.insert((note.id.clone(), folder.id.clone()));
@@ -765,6 +778,10 @@ impl Library {
         }
         for (id, folder) in wanted {
             self.attach(&id, &folder, now)?;
+            if let Some(note) = self.notes.get_mut(&id) {
+                note.phone_pending = false;
+            }
+            self.save(&id)?;
         }
         Ok(())
     }
@@ -1044,15 +1061,20 @@ fn is_massive(absent: usize, linked: usize) -> bool {
 }
 
 fn matches_rules(note: &Note, folder: &Folder) -> bool {
-    let same = |a: &str, b: &str| text::fold(a) == text::fold(b);
-    note.tags
+    // Comme dans Obsidian, la règle `roman` accepte aussi `roman/chapitre-1`.
+    let accepts = |rule: &str, tag: &str| {
+        let (rule, tag) = (text::fold(rule), text::fold(tag));
+        tag.strip_prefix(&rule)
+            .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+    };
+    note.all_tags()
         .iter()
-        .any(|tag| folder.rule_tags.iter().any(|rule| same(rule, tag)))
+        .any(|tag| folder.rule_tags.iter().any(|rule| accepts(rule, tag)))
         || note.notebook.as_ref().is_some_and(|notebook| {
             folder
                 .rule_notebooks
                 .iter()
-                .any(|rule| same(rule, notebook))
+                .any(|rule| text::same_label(rule, notebook))
         })
 }
 

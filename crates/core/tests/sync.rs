@@ -620,6 +620,120 @@ fn rules_attach_and_detaching_is_remembered() {
 }
 
 #[test]
+fn a_tag_in_the_text_chooses_the_folder() {
+    let mut pc = Computer::new();
+    pc.add_vault(FolderInput {
+        rule_tags: vec!["étincelle".into()],
+        ..FolderInput::default()
+    });
+    pc.library
+        .create_note("Idée", "Un phare #Etincelle", pc.now)
+        .unwrap();
+    pc.library
+        .create_note("Courses", "# Étincelle\ndu pain", pc.now)
+        .unwrap();
+    pc.sync();
+    assert!(files(&pc.vault).is_empty(), "la pause n'est pas écoulée");
+    pc.sync_later();
+    assert_eq!(files(&pc.vault), ["Idée.md"]);
+    assert_eq!(files(&pc.phone), ["Courses.md"]);
+
+    // Une note du téléphone y garde son original.
+    write(&pc.phone, "Mobile.md", "Vu ce matin #étincelle/mer");
+    pc.sync();
+    assert_eq!(files(&pc.vault), ["Idée.md", "Mobile.md"]);
+    assert_eq!(files(&pc.phone), ["Courses.md", "Mobile.md"]);
+}
+
+#[test]
+fn a_missing_rule_folder_does_not_send_the_note_to_the_phone() {
+    let mut pc = Computer::new();
+    pc.add_vault(FolderInput {
+        rule_tags: vec!["roman".into()],
+        ..FolderInput::default()
+    });
+    let away = pc.vault.with_file_name("Débranché");
+    fs::rename(&pc.vault, &away).unwrap();
+    pc.library.create_note("Idée", "#roman", pc.now).unwrap();
+    pc.sync_later();
+    assert!(files(&pc.phone).is_empty());
+    fs::rename(&away, &pc.vault).unwrap();
+    pc.sync();
+    assert_eq!(files(&pc.vault), ["Idée.md"]);
+    assert!(files(&pc.phone).is_empty());
+}
+
+#[test]
+fn new_files_arrive_in_the_inbox_and_can_be_sorted() {
+    let mut pc = Computer::new();
+    let folder = pc.add_vault(FolderInput {
+        inbox: " Notes\\Inbox/ ".into(),
+        ..FolderInput::default()
+    });
+    let id = pc.note_on_phone("Phare", "un");
+    pc.library.attach(&id, &folder, pc.now).unwrap();
+    pc.sync();
+    assert_eq!(read(&pc.vault, "Notes/Inbox/Phare.md"), "un");
+
+    fs::create_dir(pc.vault.join("Projets")).unwrap();
+    fs::rename(
+        pc.vault.join("Notes/Inbox/Phare.md"),
+        pc.vault.join("Projets/Phare.md"),
+    )
+    .unwrap();
+    assert_eq!(pc.sync_later().trashed, 0);
+    pc.edit(&id, "deux");
+    pc.sync();
+    assert_eq!(read(&pc.vault, "Projets/Phare.md"), "deux");
+    assert_eq!(read(&pc.phone, "Phare.md"), "deux");
+}
+
+#[test]
+fn an_inbox_must_stay_visible_and_inside_its_folder() {
+    let mut pc = Computer::new();
+    let input = |name: &str, path: &std::path::Path, inbox: &str| FolderInput {
+        name: name.into(),
+        path: path.to_path_buf(),
+        inbox: inbox.into(),
+        ..FolderInput::default()
+    };
+    for inbox in ["..", ".caché", "a/../b", "C:"] {
+        assert_eq!(
+            pc.library.set_folder(input("V", &pc.vault, inbox)),
+            Err(Error::InvalidInbox)
+        );
+    }
+    let sparks = pc.vault.join("Étincelles");
+    fs::create_dir(&sparks).unwrap();
+    pc.library.set_folder(input("E", &sparks, "")).unwrap();
+    assert_eq!(
+        pc.library
+            .set_folder(input("V", &pc.vault, "étincelles/Inbox")),
+        Err(Error::FolderOverlap)
+    );
+    pc.library
+        .set_folder(input("V", &pc.vault, "Inbox"))
+        .unwrap();
+}
+
+#[test]
+fn deleting_here_deletes_every_linked_file() {
+    let mut pc = Computer::new();
+    let folder = pc.add_vault(FolderInput::default());
+    let id = pc.note_on_phone("Phare", "un");
+    pc.library.attach(&id, &folder, pc.now).unwrap();
+    pc.sync();
+    pc.library.trash(&id, pc.now).unwrap();
+    pc.sync();
+    assert!(files(&pc.phone).is_empty() && files(&pc.vault).is_empty());
+    assert_eq!(pc.text(&id), "un");
+    pc.library.restore(&id, pc.now).unwrap();
+    pc.sync();
+    assert_eq!(read(&pc.phone, "Phare.md"), "un");
+    assert_eq!(read(&pc.vault, "Phare.md"), "un");
+}
+
+#[test]
 fn an_existing_file_is_never_overwritten() {
     let mut pc = Computer::new();
     let folder = pc.add_vault(FolderInput::default());

@@ -155,6 +155,51 @@ pub(crate) fn fold(text: &str) -> String {
         .collect()
 }
 
+/// Deux tags ou carnets sont-ils les mêmes, aux accents et majuscules près ?
+pub(crate) fn same_label(a: &str, b: &str) -> bool {
+    fold(a) == fold(b)
+}
+
+/// Tags écrits dans le texte, selon les règles d'Obsidian : `#` après un
+/// blanc, puis des lettres, chiffres, `_`, `-` ou `/`, dont un non-chiffre.
+/// « # Titre » est un titre. Le code et l'en-tête YAML sont ignorés.
+pub(crate) fn hashtags(text: &str) -> Vec<String> {
+    let mut tags: Vec<String> = Vec::new();
+    let mut fence: Option<&str> = None;
+    for line in split_frontmatter(text).1.lines() {
+        let start = line.trim_start();
+        let marker = ["```", "~~~"].into_iter().find(|m| start.starts_with(m));
+        match (fence, marker) {
+            (Some(open), Some(close)) if open == close => fence = None,
+            (None, Some(open)) => fence = Some(open),
+            _ => {}
+        }
+        if fence.is_some() || marker.is_some() {
+            continue;
+        }
+        // Une fois sur deux, le morceau entre accents graves est du code.
+        for outside in line.split('`').step_by(2) {
+            for word in outside.split_whitespace() {
+                let Some(rest) = word.strip_prefix('#') else {
+                    continue;
+                };
+                let end = rest
+                    .find(|c: char| {
+                        !(c.is_alphanumeric() || is_combining_mark(c) || "_-/".contains(c))
+                    })
+                    .unwrap_or(rest.len());
+                let tag: String = rest[..end].trim_end_matches('/').nfc().collect();
+                let named = tag.chars().any(|c| !c.is_numeric());
+                // `#a#b` n'est pas un tag dans Obsidian.
+                if named && !rest[end..].starts_with('#') && !tags.contains(&tag) {
+                    tags.push(tag);
+                }
+            }
+        }
+    }
+    tags
+}
+
 /// Nombre de tâches faites et total, si le texte est une liste de tâches.
 ///
 /// Reprend la règle de Quillpad : chaque ligne non vide est une case à cocher.
@@ -230,6 +275,22 @@ mod tests {
     #[test]
     fn search_ignores_accents_and_case() {
         assert_eq!(fold("L’ÉTÉ"), "l'ete");
+    }
+
+    #[test]
+    fn finds_tags_in_the_text() {
+        let text = "#Étincelle au début\n# Titre\n- [ ] tâche #à-faire, puis #projet/roman.\n\u{23}e\u{301}te\u{301}";
+        assert_eq!(
+            hashtags(text),
+            ["Étincelle", "à-faire", "projet/roman", "été"]
+        );
+    }
+
+    #[test]
+    fn ignores_what_only_looks_like_a_tag() {
+        let text = "## Titre\nn#1 #12 a#b https://exemple.fr/#ancre\n`#code` \\#échappé #\n```\n#bloc\n```\n#vrai";
+        assert_eq!(hashtags(text), ["vrai"]);
+        assert!(hashtags("---\ntitre: #non\n---\ntexte").is_empty());
     }
 
     #[test]

@@ -19,7 +19,15 @@ Un disque débranché ou un outil de synchronisation en panne ressemble à un ef
 
 « Rattacher » crée une copie liée dans un autre dossier : un changement dans la copie arrive aussi sur le téléphone. « Déplacer » écrit la note dans le dossier choisi, vérifie la copie, puis supprime le fichier du téléphone. Quillpad met alors sa note à la corbeille.
 
-Si vous déplacez vous-même un fichier dans Obsidian vers un dossier suivi, l’application le retrouve et suit le déplacement.
+Si vous déplacez vous-même un fichier dans Obsidian vers un dossier suivi, l’application le retrouve et suit le déplacement. Vers un dossier qu’elle ne suit pas, elle croit le fichier effacé : la note va à la corbeille et sa copie du téléphone est supprimée.
+
+## Ranger les notes selon leurs tags
+
+Dans les réglages, chaque dossier peut recevoir les notes qui portent certains tags. Un tag compte s’il est dans le champ « Tags » ou écrit dans le texte, comme `#étincelle`. Les accents et les majuscules ne comptent pas, et `#étincelle/mer` suit la règle de `étincelle`. « # Titre », avec une espace, reste un titre.
+
+Une note créée dans l’application avec ce tag va dans ce dossier seulement. Sans tag prévu, elle va dans le dossier du téléphone. Une note venue du téléphone y garde son original, et le dossier en reçoit une copie liée.
+
+Pour trier ensuite vos notes dans un coffre Obsidian, ajoutez le coffre entier dans « Autres dossiers », puis écrivez `Inbox` dans « Sous-dossier des nouveaux fichiers ». Les fichiers arrivent dans `Inbox`, et l’application les suit quand vous les rangez ailleurs dans le coffre. N’ajoutez pas `Inbox` seul : elle perdrait leur trace.
 
 ## Garder une note dans l’application seulement
 

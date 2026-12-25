@@ -119,7 +119,7 @@ impl Library {
     pub fn navigation(&self) -> Navigation {
         let mut nav = Navigation::default();
         let mut notebooks = BTreeMap::new();
-        let mut tags = BTreeMap::new();
+        let mut tags: BTreeMap<String, NavCount> = BTreeMap::new();
         for note in self.notes.values().filter(|note| !note.purged) {
             if !note.is_live() {
                 nav.trash += 1;
@@ -134,12 +134,17 @@ impl Library {
             if let Some(notebook) = &note.notebook {
                 *notebooks.entry(notebook.clone()).or_insert(0) += 1;
             }
-            for tag in &note.tags {
-                *tags.entry(tag.clone()).or_insert(0) += 1;
+            for tag in note.all_tags() {
+                tags.entry(text::fold(&tag))
+                    .or_insert(NavCount {
+                        name: tag,
+                        count: 0,
+                    })
+                    .count += 1;
             }
         }
         nav.notebooks = sorted(notebooks);
-        nav.tags = sorted(tags);
+        nav.tags = tags.into_values().collect();
         nav.folders = self
             .settings
             .folders
@@ -174,7 +179,13 @@ fn matches_filter(note: &Note, filter: &Filter) -> bool {
     match filter {
         Filter::All => active,
         Filter::Notebook(name) => active && note.notebook.as_ref() == Some(name),
-        Filter::Tag(name) => active && note.tags.contains(name),
+        Filter::Tag(name) => {
+            active
+                && note
+                    .all_tags()
+                    .iter()
+                    .any(|tag| text::same_label(tag, name))
+        }
         Filter::Folder(id) => active && note.link(id).is_some(),
         Filter::Conflicts => note.conflict.is_some(),
         Filter::Archived => note.archived,

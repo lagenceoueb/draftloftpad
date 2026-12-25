@@ -39,6 +39,8 @@ pub struct FolderInput {
     pub rule_notebooks: Vec<String>,
     /// Écrire les tags en tête de fichier.
     pub write_tags: bool,
+    /// Sous-dossier où créer les nouveaux fichiers.
+    pub inbox: String,
 }
 
 /// Texte à garder quand deux versions s'opposent.
@@ -126,6 +128,7 @@ impl Library {
             rule_tags: Vec::new(),
             rule_notebooks: Vec::new(),
             write_tags: false,
+            inbox: String::new(),
         })
     }
 
@@ -148,6 +151,7 @@ impl Library {
             rule_tags: clean_labels(input.rule_tags),
             rule_notebooks: clean_labels(input.rule_notebooks),
             write_tags: input.write_tags,
+            inbox: clean_inbox(&input.inbox)?,
         })?;
         Ok(id)
     }
@@ -164,7 +168,11 @@ impl Library {
             // dossier du téléphone y deviendrait une seconde note.
             let inside_phone = (other.is_phone() && is_inside(&absolute, &other_path))
                 || (folder.is_phone() && is_inside(&other_path, &absolute));
-            if same || inside_phone {
+            // Un fichier créé là serait lu dans l'autre dossier, et cherché
+            // en vain dans celui-ci.
+            let inbox_taken = inbox_inside(&folder.inbox, &absolute, &other_path)
+                || inbox_inside(&other.inbox, &other_path, &absolute);
+            if same || inside_phone || inbox_taken {
                 return Err(Error::FolderOverlap);
             }
         }
@@ -453,9 +461,14 @@ impl Library {
     pub(crate) fn add_link(&mut self, id: &str, folder: &str) -> Result<()> {
         let files = self.scan_folder(folder)?;
         let taken = self.taken_paths(folder, &files, None);
-        let path = names::unique_file_name(&self.note(id)?.title, |name| {
-            taken.contains(&names::path_key(name))
-        });
+        let inbox = &self.folder(folder)?.inbox;
+        let full = |name: &str| match inbox.as_str() {
+            "" => name.to_owned(),
+            inbox => format!("{inbox}/{name}"),
+        };
+        let path = full(&names::unique_file_name(&self.note(id)?.title, |name| {
+            taken.contains(&names::path_key(&full(name)))
+        }));
         let note = self.note_mut(id)?;
         note.remote_placements.retain(|at| at.folder != folder);
         note.links.push(Link::new(folder, path));
@@ -750,6 +763,33 @@ fn clean_labels(labels: Vec<String>) -> Vec<String> {
         }
     }
     clean
+}
+
+/// Sous-dossier d'arrivée avec des `/`, sans rien au début ni à la fin.
+fn clean_inbox(value: &str) -> Result<String> {
+    let inbox = names::nfc(value.trim()).replace('\\', "/");
+    let inbox = inbox.trim_matches('/');
+    // Un dossier caché n'est pas lu : ses fichiers passeraient pour effacés.
+    let refused = |part: &str| part.starts_with('.') || names::file_stem(part) != part;
+    if !inbox.is_empty() && inbox.split('/').any(refused) {
+        return Err(Error::InvalidInbox);
+    }
+    Ok(inbox.to_owned())
+}
+
+/// Le sous-dossier d'arrivée de `root` tombe-t-il dans `other` ?
+fn inbox_inside(inbox: &str, root: &Path, other: &Path) -> bool {
+    let other = canonical(other);
+    let Some(inner) = other
+        .strip_prefix(canonical(root))
+        .ok()
+        .and_then(fsio::relative_key)
+    else {
+        return false;
+    };
+    !inner.is_empty()
+        && format!("{}/", names::path_key(inbox))
+            .starts_with(&format!("{}/", names::path_key(&inner)))
 }
 
 fn canonical(path: &Path) -> PathBuf {

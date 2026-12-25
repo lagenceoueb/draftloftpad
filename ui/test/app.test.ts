@@ -48,6 +48,7 @@ const folder = {
   ruleTags: [],
   ruleNotebooks: [],
   writeTags: false,
+  inbox: "",
 };
 
 let calls: { command: string; args: unknown }[] = [];

@@ -42,9 +42,11 @@ export function errorMessage(error: unknown): string {
     case "folderReceiveOnly":
       return "Ce dossier va seulement vers l’application. Changez son sens dans les réglages pour y écrire.";
     case "folderOverlap":
-      return "Ce dossier est déjà utilisé, ou se trouve dans celui du téléphone. Choisissez-en un autre.";
+      return "Ce dossier est déjà utilisé, ou se trouve dans celui du téléphone. Le sous-dossier des nouveaux fichiers ne peut pas non plus être un dossier déjà suivi. Choisissez-en un autre.";
     case "emptyFolderName":
       return "Donnez un nom au dossier.";
+    case "invalidInbox":
+      return "Ce sous-dossier ne convient pas. Écrivez un nom comme Inbox ou Notes/Inbox, sans point au début ni caractère interdit par Windows.";
     case "emptyTitle":
       return "Donnez un titre à la note.";
     case "fileChanged":

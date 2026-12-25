@@ -13,6 +13,7 @@ export interface Folder {
   ruleTags: string[];
   ruleNotebooks: string[];
   writeTags: boolean;
+  inbox: string;
 }
 
 export type FolderInput = Omit<Folder, "id">;
