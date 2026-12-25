@@ -37,7 +37,7 @@ jobs:
       fail-fast: false
       matrix:
         systeme: ["debian:13"]
-        essai: [1, 2, 3]
+        essai: [1, 2, 3, 4, 5, 6]
     runs-on: ubuntu-latest
     container: ${{ matrix.systeme }}
     timeout-minutes: 40
@@ -62,6 +62,7 @@ jobs:
         run: |
           chmod +x envoi/tauri-driver
           export PATH="$PWD/envoi:$PATH" AXE="$PWD/envoi/axe.min.js" LANG=C.UTF-8 WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1
+          export SEULEMENT=$(seq -s, -f "ouverture%g" 1 15)
           dbus-run-session -- xvfb-run -a -s "-screen 0 1600x1200x24" node envoi/essais.mjs /usr/bin/draftloftpad resultats 2>&1 | grep --line-buffered -E "^(OK|ECHEC|INFO|==)|réussis"
           grep -q '"ok": true' resultats/resultats.json && ! grep -q '"ok": false' resultats/resultats.json
       - name: Désinstaller

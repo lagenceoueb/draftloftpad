@@ -25,7 +25,7 @@ async function wd(method, url, body) {
   const r = await fetch(`http://127.0.0.1:4444${url}`, {
     method,
     // Un pilote qui ne répond plus fait échouer l'essai, pas toute la batterie.
-    signal: AbortSignal.timeout(60_000),
+    signal: AbortSignal.timeout(25_000),
     ...(body && { body: JSON.stringify(body), headers: { "content-type": "application/json" } }),
   });
   const { value } = await r.json();
@@ -180,13 +180,19 @@ async function launch(root) {
   base = `/session/${s.sessionId}`;
   await wait("ouverture", () => js(`return document.querySelectorAll("nav button").length>0`), 20000);
 }
+/** Processus restants, avec l'appel système où chacun attend. */
+function processes() {
+  return execSync(`for p in $(pgrep -f 'WebKit|draftloftpad|tauri-driver' | grep -v $$); do c=$(tr '\\0' ' ' < /proc/$p/cmdline 2>/dev/null | cut -c1-90); case "$c" in *essais.mjs*|sh*|"") ;; *) echo "[$p<$(awk '{print $4}' /proc/$p/stat) $(awk '{print $3}' /proc/$p/stat) $(cat /proc/$p/wchan) $c]";; esac; done; true`).toString().replaceAll("\n", " ");
+}
 async function quit() {
   try {
     await wd("DELETE", base);
   } catch {}
   program?.kill();
+  if (process.platform === "linux") info("Avant l'arrêt du pilote", processes());
   driver.kill();
   await sleep(1500);
+  if (process.platform === "linux") info("Après", processes());
   if (process.platform === "win32") {
     for (const p of ["draftloftpad", "msedgedriver", "tauri-driver"]) {
       try {
@@ -527,6 +533,12 @@ await scenario("apparence", async (root) => {
   await shot("licence");
   await click(btn("Fermer", "//dialog"));
 });
+
+for (let i = 1; i <= 15; i++) {
+  await scenario(`ouverture${i}`, async () => {
+    check(`Ouverture ${i}`, (await js(`return document.querySelectorAll("nav button").length`)) > 0);
+  });
+}
 
 await scenario("grille", async (root, phone) => {
   const sparks = path.join(root, "Étincelles");
