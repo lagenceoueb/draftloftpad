@@ -26,8 +26,10 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["nsis", "dmg"],
+    "targets": ["nsis", "dmg", "deb"],
     "category": "Productivity",
+    "shortDescription": "Notes de bureau compatibles avec Quillpad",
+    "longDescription": "Écrivez vos notes sur ordinateur et échangez-les avec Quillpad et Obsidian par des fichiers Markdown.",
     "copyright": "L'Agence Oueb, GPL-3.0-or-later",
     "icon": [
       "icons/32x32.png",
@@ -39,6 +41,11 @@
     "windows": {
       "nsis": {
         "languages": ["French", "English"]
+      }
+    },
+    "linux": {
+      "deb": {
+        "section": "editors"
       }
     },
     "macOS": {

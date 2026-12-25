@@ -10,8 +10,9 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use draftloftpad_core::{
-    ConflictChoice, Direction, Error, Filter, FolderInput, HistoryEntry, ImportReport, Library,
-    Millis, Navigation, Note, NoteId, NoteSummary, PHONE_FOLDER, Result, Settings, SyncReport,
+    ConflictChoice, Direction, Error, Filter, FolderInput, FolderRule, HistoryEntry, ImportReport,
+    Library, Millis, Navigation, Note, NoteColor, NoteId, NoteSummary, PHONE_FOLDER, Result,
+    Settings, SyncReport,
 };
 use serde::Serialize;
 use tauri::State;
@@ -80,13 +81,14 @@ pub fn handler() -> impl Fn(Invoke) -> bool + Send + Sync + 'static {
         rename_note,
         set_tags,
         set_notebook,
+        set_color,
         set_pinned,
         set_archived,
         set_sync_enabled,
         set_link_direction,
         attach,
-        detach,
-        move_from_phone,
+        folder_rules,
+        set_folder_rule,
         keep_local,
         trash_note,
         restore_note,
@@ -97,6 +99,7 @@ pub fn handler() -> impl Fn(Invoke) -> bool + Send + Sync + 'static {
         sync,
         confirm_deletions,
         reject_deletions,
+        answer_relocations,
         set_phone_folder,
         set_folder,
         remove_folder,
@@ -167,6 +170,11 @@ fn set_notebook(state: State<'_, AppState>, id: &str, notebook: Option<&str>) ->
 }
 
 #[tauri::command(async)]
+fn set_color(state: State<'_, AppState>, id: &str, color: NoteColor) -> Result<()> {
+    state.with(|library| library.set_color(id, color, now()))
+}
+
+#[tauri::command(async)]
 fn set_pinned(state: State<'_, AppState>, id: &str, value: bool) -> Result<()> {
     state.with(|library| library.set_pinned(id, value, now()))
 }
@@ -197,13 +205,13 @@ fn attach(state: State<'_, AppState>, id: &str, folder: &str) -> Result<()> {
 }
 
 #[tauri::command(async)]
-fn detach(state: State<'_, AppState>, id: &str, folder: &str) -> Result<()> {
-    state.with(|library| library.detach(id, folder, now()))
+fn folder_rules(state: State<'_, AppState>, id: &str) -> Result<Vec<FolderRule>> {
+    state.with(|library| library.folder_rules(id))
 }
 
 #[tauri::command(async)]
-fn move_from_phone(state: State<'_, AppState>, id: &str, folder: &str) -> Result<()> {
-    state.with(|library| library.move_from_phone(id, folder, now()))
+fn set_folder_rule(state: State<'_, AppState>, id: &str, folder: &str, value: bool) -> Result<()> {
+    state.with(|library| library.set_folder_rule(id, folder, value, now()))
 }
 
 #[tauri::command(async)]
@@ -258,6 +266,11 @@ fn confirm_deletions(state: State<'_, AppState>, folder: &str) -> Result<usize> 
 #[tauri::command(async)]
 fn reject_deletions(state: State<'_, AppState>, folder: &str) -> Result<usize> {
     state.with(|library| library.reject_deletions(folder))
+}
+
+#[tauri::command(async)]
+fn answer_relocations(state: State<'_, AppState>, folder: &str, accept: bool) -> Result<()> {
+    state.with(|library| library.answer_relocations(folder, accept, now()))
 }
 
 #[tauri::command(async)]

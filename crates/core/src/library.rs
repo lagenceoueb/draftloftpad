@@ -8,10 +8,11 @@ use serde::{Deserialize, Serialize};
 use crate::error::{Error, Result};
 use crate::fsio;
 use crate::model::{
-    Conflict, Direction, Folder, Link, Millis, Note, NoteId, PHONE_FOLDER, Settings,
+    Conflict, Direction, Folder, Link, Millis, Note, NoteColor, NoteId, PHONE_FOLDER, Settings,
 };
 use crate::names;
 use crate::storage::Storage;
+use crate::sync;
 use crate::text;
 
 /// Notes et réglages de cet ordinateur.
@@ -41,6 +42,32 @@ pub struct FolderInput {
     pub write_tags: bool,
     /// Sous-dossier où créer les nouveaux fichiers.
     pub inbox: String,
+}
+
+/// Tag d'une règle : absent de la note, dans ses tags ou dans son texte.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum RuleState {
+    /// La note ne porte pas le tag.
+    Off,
+    /// Le tag est dans le champ « Tags ».
+    Field,
+    /// Le tag est écrit dans le texte : il faut l'y effacer pour le retirer.
+    Text,
+}
+
+/// Règle d'un dossier, vue depuis une note.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FolderRule {
+    /// Identifiant du dossier.
+    pub folder: String,
+    /// Nom du dossier.
+    pub name: String,
+    /// Tag posé par la case.
+    pub tag: String,
+    /// État pour cette note.
+    pub state: RuleState,
 }
 
 /// Texte à garder quand deux versions s'opposent.
@@ -129,6 +156,7 @@ impl Library {
             rule_notebooks: Vec::new(),
             write_tags: false,
             inbox: String::new(),
+            rules_approved: false,
         })
     }
 
@@ -152,6 +180,7 @@ impl Library {
             rule_notebooks: clean_labels(input.rule_notebooks),
             write_tags: input.write_tags,
             inbox: clean_inbox(&input.inbox)?,
+            rules_approved: false,
         })?;
         Ok(id)
     }
@@ -182,8 +211,18 @@ impl Library {
         if let Some(index) = previous {
             let moved = !same_dir(&self.resolve(&self.settings.folders[index].path), &absolute);
             let id = folder.id.clone();
+            let old = &self.settings.folders[index];
+            folder.rules_approved = old.rules_approved
+                && !moved
+                && old.rule_tags == folder.rule_tags
+                && old.rule_notebooks == folder.rule_notebooks;
             self.settings.folders[index] = folder;
             if moved {
+                if id == PHONE_FOLDER {
+                    for other in &mut self.settings.folders {
+                        other.rules_approved = false;
+                    }
+                }
                 self.unlink_folder(&id)?;
             }
         } else {
@@ -304,7 +343,7 @@ impl Library {
         Ok(revision)
     }
 
-    /// Change le titre et renomme les copies liées.
+    /// Change le titre et renomme le fichier.
     ///
     /// Le fichier du téléphone n'est renommé que si `rename_phone_file` est
     /// vrai : Quillpad y verrait une nouvelle note, sans ses tags ni rappels.
@@ -393,6 +432,12 @@ impl Library {
         self.update_meta(id, now, |note| note.notebook = notebook)
     }
 
+    /// Change la couleur de fond. Quillpad ne la lit pas dans ses fichiers :
+    /// aucun n'est réécrit.
+    pub fn set_color(&mut self, id: &str, color: NoteColor, now: Millis) -> Result<()> {
+        self.update_meta(id, now, |note| note.color = color)
+    }
+
     /// Épingle ou libère la note.
     pub fn set_pinned(&mut self, id: &str, pinned: bool, now: Millis) -> Result<()> {
         self.update_meta(id, now, |note| note.pinned = pinned)
@@ -424,7 +469,12 @@ impl Library {
         self.save(id)
     }
 
-    fn update_meta(&mut self, id: &str, now: Millis, change: impl FnOnce(&mut Note)) -> Result<()> {
+    pub(crate) fn update_meta(
+        &mut self,
+        id: &str,
+        now: Millis,
+        change: impl FnOnce(&mut Note),
+    ) -> Result<()> {
         let note = self.note_mut(id)?;
         change(note);
         note.touch(now);
@@ -439,22 +489,25 @@ impl Library {
 
     // ---- Rattachement ----------------------------------------------------
 
-    /// Rattache la note à un dossier : une copie liée y sera tenue à jour.
-    /// Avec [`PHONE_FOLDER`], envoie la note vers le téléphone.
+    /// Déplace la note dans un dossier : son fichier y est écrit et relu, puis
+    /// l'ancien est supprimé. En cas d'échec, rien n'est supprimé.
+    ///
+    /// Avec [`PHONE_FOLDER`], la note va sur le téléphone. Ailleurs, elle le
+    /// quitte. Les règles ne la reprendront pas.
     pub fn attach(&mut self, id: &str, folder: &str, now: Millis) -> Result<()> {
-        if !self.folder(folder)?.direction.writes() {
-            return Err(Error::FolderReceiveOnly);
-        }
-        if self.note(id)?.link(folder).is_some() {
-            return Ok(());
-        }
-        self.add_link(id, folder)?;
-        let note = self.note_mut(id)?;
-        note.detached_from.retain(|other| other != folder);
-        note.phone_pending &= folder != PHONE_FOLDER;
-        note.local_only = false;
-        note.touch(now);
-        self.save(id)
+        let note = self.note(id)?;
+        let refused: Vec<String> = self
+            .settings
+            .folders
+            .iter()
+            .filter(|other| other.id != folder && sync::matching_rule(note, other).is_some())
+            .map(|other| other.id.clone())
+            .collect();
+        self.move_file(id, folder, None, now)?;
+        self.update_meta(id, now, |note| {
+            note.sync_enabled = true;
+            note.detached_from = refused;
+        })
     }
 
     /// Réserve un nom de fichier. L'écriture se fait à la synchronisation.
@@ -475,64 +528,58 @@ impl Library {
         Ok(())
     }
 
-    /// Retire la note d'un dossier. Le fichier y reste, sans être suivi.
-    pub fn detach(&mut self, id: &str, folder: &str, now: Millis) -> Result<()> {
-        if folder == PHONE_FOLDER {
-            // Un fichier laissé dans le dossier du téléphone redeviendrait une
-            // note à la lecture suivante : on suspend, ou on déplace.
-            return self.set_sync_enabled(id, false, now);
-        }
-        self.update_meta(id, now, |note| {
-            note.links.retain(|link| link.at.folder != folder);
-            note.remote_placements.retain(|at| at.folder != folder);
-            if !note.detached_from.iter().any(|other| other == folder) {
-                note.detached_from.push(folder.to_owned());
-            }
-        })
+    /// Règles par tag des dossiers, et leur état pour cette note.
+    pub fn folder_rules(&self, id: &str) -> Result<Vec<FolderRule>> {
+        let note = self.note(id)?;
+        let in_text = text::hashtags(&note.text);
+        Ok(self
+            .settings
+            .folders
+            .iter()
+            .filter(|folder| !folder.is_phone() && folder.direction.writes())
+            .filter_map(|folder| {
+                let carried = |tags: &[String]| {
+                    tags.iter()
+                        .any(|tag| folder.rule_tags.iter().any(|rule| text::follows(rule, tag)))
+                };
+                Some(FolderRule {
+                    folder: folder.id.clone(),
+                    name: folder.name.clone(),
+                    tag: folder.rule_tags.first()?.clone(),
+                    state: if carried(&in_text) {
+                        RuleState::Text
+                    } else if carried(&note.tags) {
+                        RuleState::Field
+                    } else {
+                        RuleState::Off
+                    },
+                })
+            })
+            .collect())
     }
 
-    /// Sort la note du téléphone et la garde dans `folder`.
-    ///
-    /// Le fichier du téléphone n'est supprimé qu'une fois la copie écrite et
-    /// relue. En cas d'échec, rien n'est supprimé.
-    pub fn move_from_phone(&mut self, id: &str, folder: &str, now: Millis) -> Result<()> {
-        if folder == PHONE_FOLDER {
-            return Err(Error::FolderNotFound);
-        }
-        if self.note(id)?.conflict.is_some() {
-            return Err(Error::ConflictPending);
-        }
-        self.attach(id, folder, now)?;
-        self.set_sync_enabled(id, true, now)?;
-        self.push_note(id, None)?;
-
-        let note = self.note(id)?;
-        let expected = text::fingerprint(&note.text);
-        let copy = note.link(folder).ok_or(Error::FolderNotFound)?.clone();
-        if self
-            .read_body(note, &copy)?
-            .map(|body| text::fingerprint(&body.text))
-            != Some(expected.clone())
-        {
-            return Err(Error::FileChanged);
-        }
-        if let Some(phone) = note.link(PHONE_FOLDER).cloned() {
-            if !self.direction(id, PHONE_FOLDER)?.writes() {
-                return Err(Error::FolderReceiveOnly);
-            }
-            match self.read_body(note, &phone)? {
-                Some(body) if text::fingerprint(&body.text) != expected => {
-                    return Err(Error::FileChanged);
-                }
-                Some(body) => fsio::remove(&body.path)?,
-                None => {}
-            }
-        }
+    /// Pose ou retire le tag qui range la note dans ce dossier. Un tag écrit
+    /// dans le texte y reste. Le fichier suit à la synchronisation.
+    pub fn set_folder_rule(
+        &mut self,
+        id: &str,
+        folder: &str,
+        value: bool,
+        now: Millis,
+    ) -> Result<()> {
+        let rules = self.folder(folder)?.rule_tags.clone();
+        let first = rules.first().cloned().ok_or(Error::FolderNotFound)?;
         self.update_meta(id, now, |note| {
-            note.phone_pending = false;
-            note.links.retain(|link| link.at.folder != PHONE_FOLDER);
-            note.remote_placements
-                .retain(|at| at.folder != PHONE_FOLDER);
+            let follows = |tag: &String| rules.iter().any(|rule| text::follows(rule, tag));
+            if value {
+                if !note.all_tags().iter().any(follows) {
+                    note.tags.push(first);
+                }
+                note.detached_from.retain(|other| other != folder);
+                note.local_only = false;
+            } else {
+                note.tags.retain(|tag| !follows(tag));
+            }
         })
     }
 
@@ -601,7 +648,6 @@ impl Library {
         }
         note.trashed_at = Some(now);
         note.conflict = None;
-        note.phone_pending = false;
         note.restore_to = note
             .links
             .iter()
@@ -692,10 +738,12 @@ impl Library {
                 let source = self.note(id)?;
                 let title = format!("{} (autre version)", source.title);
                 let (tags, notebook) = (source.tags.clone(), source.notebook.clone());
+                let color = source.color;
                 let copy = self.create_note(&title, &other, now)?;
                 let local_only = self.note(id)?.local_only;
                 let created = self.note_mut(&copy)?;
                 created.received = true;
+                created.color = color;
                 created.local_only = local_only;
                 created.phone_pending &= !local_only;
                 self.set_tags(&copy, tags, now)?;

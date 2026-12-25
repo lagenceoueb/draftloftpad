@@ -5,11 +5,11 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use crate::library::Library;
-use crate::model::{Millis, Note, NoteId};
+use crate::model::{Millis, Note, NoteColor, NoteId};
 use crate::text;
 
 /// Longueur de l'extrait affiché dans la liste.
-const EXCERPT_CHARS: usize = 120;
+const EXCERPT_CHARS: usize = 300;
 
 /// Partie de la bibliothèque à lister.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
@@ -38,7 +38,8 @@ pub enum Filter {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum SyncState {
-    /// Ses fichiers contiennent son texte, ou aucun dossier n'est suivi.
+    /// Ses fichiers contiennent son texte, aucun dossier n'est suivi, ou
+    /// elle est à la corbeille.
     Synced,
     /// Le texte n'est pas encore écrit dans tous ses fichiers.
     Waiting,
@@ -61,12 +62,14 @@ pub struct NoteSummary {
     pub id: NoteId,
     /// Titre.
     pub title: String,
-    /// Début du texte.
+    /// Début du texte, avec ses retours à la ligne.
     pub excerpt: String,
     /// Tags.
     pub tags: Vec<String>,
     /// Carnet.
     pub notebook: Option<String>,
+    /// Couleur de fond.
+    pub color: NoteColor,
     /// Épinglée.
     pub pinned: bool,
     /// Dernier changement.
@@ -92,6 +95,7 @@ pub struct NavCount {
 
 /// Compteurs du menu.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Navigation {
     /// Notes ni archivées ni à la corbeille.
     pub all: usize,
@@ -184,7 +188,7 @@ impl Library {
 
     /// Compare la note à ses fichiers, d'après la dernière synchronisation.
     fn sync_state(&self, note: &Note) -> SyncState {
-        if self.settings.folders.is_empty() {
+        if self.settings.folders.is_empty() || !note.is_live() {
             return SyncState::Synced;
         }
         if note.local_only {
@@ -233,21 +237,14 @@ impl Library {
     }
 
     fn summarize(&self, note: &Note) -> NoteSummary {
-        let excerpt = note
-            .text
-            .split_whitespace()
-            .take(EXCERPT_CHARS)
-            .collect::<Vec<_>>()
-            .join(" ")
-            .chars()
-            .take(EXCERPT_CHARS)
-            .collect();
+        let excerpt = note.text.trim().chars().take(EXCERPT_CHARS).collect();
         NoteSummary {
             id: note.id.clone(),
             title: note.title.clone(),
             excerpt,
             tags: note.tags.clone(),
             notebook: note.notebook.clone(),
+            color: note.color,
             pinned: note.pinned,
             modified_at: note.modified_at,
             tasks: text::task_progress(&note.text),

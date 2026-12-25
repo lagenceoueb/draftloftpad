@@ -10,11 +10,11 @@ Quillpad est une application de notes pour Android. draftLoftPad reprend ses fon
 - notes en Markdown avec aperçu, listes de tâches, carnets, tags, épinglage, archives ;
 - recherche sans tenir compte des accents ni des majuscules ;
 - synchronisation choisie note par note et dossier par dossier, dans un sens ou dans les deux ;
-- copies liées dans d’autres dossiers, selon le tag, le carnet ou par glisser-déposer ;
+- rangement dans d’autres dossiers, selon le tag, le carnet ou par glisser-déposer : une note, un seul fichier ;
 - import de la sauvegarde zip de Quillpad ;
 - corbeille, et anciennes versions des textes remplacés.
 
-Les rappels, les pièces jointes, le chiffrement et la version Linux viendront ensuite.
+Les rappels, les pièces jointes et le chiffrement viendront ensuite.
 
 ## Vie privée
 

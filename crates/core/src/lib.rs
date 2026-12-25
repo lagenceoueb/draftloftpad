@@ -17,9 +17,10 @@ mod text;
 
 pub use error::{Error, Result};
 pub use import::ImportReport;
-pub use library::{ConflictChoice, FolderInput, HistoryEntry, Library};
+pub use library::{ConflictChoice, FolderInput, FolderRule, HistoryEntry, Library, RuleState};
 pub use model::{
-    Conflict, Direction, Folder, Link, Millis, Note, NoteId, PHONE_FOLDER, Placement, Settings,
+    AppliedRule, Conflict, Departure, Direction, Folder, Link, Millis, Note, NoteColor, NoteId,
+    PHONE_FOLDER, Placement, Settings,
 };
 pub use query::{Filter, NavCount, Navigation, NoteSummary, SyncState};
-pub use sync::{Notice, SuspendedDeletion, SyncReport};
+pub use sync::{Notice, Relocation, SuspendedDeletion, SyncReport};

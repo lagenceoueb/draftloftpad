@@ -7,16 +7,86 @@
   --surface: light-dark(#f8f8f8, #1f1b1c);
   --surface-alt: light-dark(#f5e6e8, #33262a);
   --card: light-dark(#fff, #2a2426);
-  --menu: light-dark(#e7c3c9, #4a2f35);
+  --menu: light-dark(#e4eff9, #22313f);
   --line: light-dark(#191919, #cbbfc1);
   --control-line: var(--line);
   --accent: var(--text);
   --highlight: #f5b684;
   --on-highlight: #191919;
 
+  /* Tailles, arrondis et traits par défaut d'Obsidian, en rem pour suivre le réglage du système. */
+  --size-small: 0.75rem;
+  --size-ui: 0.8125rem;
+  --size-text: 1rem;
+  --radius: 0.25rem;
+  --radius-card: 0.375rem;
+  --control: 1.875rem;
+
   font-family: system-ui, sans-serif;
   font-size: 100%;
-  line-height: 1.5;
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+}
+
+/* Fonds de note de Quillpad, clairs et sombres. Le texte y garde un contraste d'au moins 4,5. */
+[data-color] {
+  --note: var(--card);
+  --note-soft: var(--text-soft);
+}
+
+[data-color]:not([data-color="default"]) {
+  --control-line: var(--text);
+  --note-soft: var(--text);
+}
+
+[data-color="red"] {
+  --note: light-dark(#ef9a9a, #761725);
+}
+
+[data-color="orange"] {
+  --note: light-dark(#f29f75, #693a1c);
+}
+
+[data-color="yellow"] {
+  --note: light-dark(#fff59d, #7c5603);
+}
+
+[data-color="green"] {
+  --note: light-dark(#c5e1a5, #264d3b);
+}
+
+[data-color="teal"] {
+  --note: light-dark(#b4ded3, #0c635d);
+}
+
+[data-color="cyan"] {
+  --note: light-dark(#a5dceb, #2b7489);
+}
+
+[data-color="blue"] {
+  --note: light-dark(#aaccf5, #274255);
+}
+
+[data-color="purple"] {
+  --note: light-dark(#c8aed2, #482e5b);
+}
+
+[data-color="pink"] {
+  --note: light-dark(#faafc8, #6d394f);
+}
+
+[data-color="brown"] {
+  --note: light-dark(#d2c3b4, #4b443a);
+}
+
+[data-color="gray"] {
+  --note: light-dark(#c8c8d2, #383a41);
 }
 
 * {
@@ -28,7 +98,9 @@ body {
   color: var(--text);
   display: flex;
   flex-direction: column;
+  font-size: var(--size-ui);
   height: 100vh;
+  line-height: 1.4;
   margin: 0;
 }
 
@@ -46,12 +118,12 @@ h1 svg {
 }
 
 h2 {
-  font-size: 1.125rem;
+  font-size: 0.9375rem;
 }
 
 h3,
 h4 {
-  font-size: 1rem;
+  font-size: var(--size-ui);
 }
 
 p {
@@ -65,7 +137,7 @@ ul {
 }
 
 :focus-visible {
-  outline: 3px solid var(--accent);
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 
@@ -74,20 +146,22 @@ input,
 select,
 textarea {
   background: var(--card);
-  border: 2px solid var(--control-line);
-  border-radius: 0.625rem;
+  border: 1px solid var(--control-line);
+  border-radius: var(--radius);
   color: inherit;
   font: inherit;
-  min-height: 2.75rem;
-  padding: 0.25rem 0.75rem;
+  min-height: var(--control);
+  padding: 0.125rem 0.625rem;
 }
 
-input[type="checkbox"] {
+input[type="checkbox"],
+input[type="radio"] {
   accent-color: var(--accent);
   flex: none;
-  height: 1.25rem;
+  height: 1rem;
+  margin: 0;
   min-height: 0;
-  width: 1.25rem;
+  width: 1rem;
 }
 
 button {
@@ -109,6 +183,13 @@ button.primary:hover {
   background: var(--highlight);
 }
 
+/* Bouton sans cadre, pour les actions posées sur la note. */
+button.quiet {
+  background: none;
+  border-color: transparent;
+  padding-inline: 0.375rem;
+}
+
 summary {
   cursor: pointer;
   padding: 0.25rem 0;
@@ -123,21 +204,18 @@ pre {
   white-space: pre-wrap;
 }
 
-.drawing {
-  display: block;
-  flex: none;
-}
-
 .drawing[hidden] {
   display: none;
 }
 
 /* Sur fond sombre, un liseré clair garde le trait noir visible, façon autocollant. */
-@media (prefers-color-scheme: dark) {
-  .drawing {
-    filter: drop-shadow(1px 0 0 #f8f8f8) drop-shadow(-1px 0 0 #f8f8f8) drop-shadow(0 1px 0 #f8f8f8)
-      drop-shadow(0 -1px 0 #f8f8f8);
-  }
+.drawing {
+  --edge: light-dark(transparent, #f8f8f8);
+
+  display: block;
+  filter: drop-shadow(1px 0 0 var(--edge)) drop-shadow(-1px 0 0 var(--edge))
+    drop-shadow(0 1px 0 var(--edge)) drop-shadow(0 -1px 0 var(--edge));
+  flex: none;
 }
 
 .skip-link {
@@ -164,11 +242,11 @@ pre {
 
 .top-bar {
   align-items: center;
-  border-bottom: 2px solid var(--line);
+  border-bottom: 1px solid var(--line);
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem 1rem;
-  padding: 0.5rem 1rem;
+  gap: 0.375rem 1rem;
+  padding: 0.25rem 0.75rem;
 }
 
 .brand {
@@ -197,26 +275,83 @@ pre {
   gap: 0.5rem;
 }
 
+.pictos {
+  display: flex;
+  gap: 0.25rem;
+  margin-left: auto;
+}
+
+.picto {
+  background: none;
+  border-color: transparent;
+  display: grid;
+  min-height: 3rem;
+  padding: 0;
+  place-items: center;
+  position: relative;
+  width: 3rem;
+}
+
+/* Le nom reste dans la page pour les lecteurs d'écran, et s'affiche au survol ou au clavier. */
+.tip {
+  background: var(--text);
+  border-radius: var(--radius);
+  clip-path: inset(50%);
+  color: var(--surface);
+  font-size: var(--size-small);
+  padding: 0.25rem 0.5rem;
+  position: absolute;
+  right: 0;
+  top: 100%;
+  white-space: nowrap;
+  z-index: 2;
+}
+
+.picto:is(:hover, :focus-visible):not(.tip-closed) .tip {
+  clip-path: none;
+}
+
 .columns {
   display: grid;
   flex: 1;
-  grid-template-columns: minmax(14.5rem, 1fr) minmax(15rem, 1.3fr) minmax(20rem, 3fr);
+  grid-template-columns: minmax(12rem, 15rem) minmax(0, 1fr);
   min-height: 0;
 }
 
-.columns > * {
+#content {
+  display: grid;
+  grid-template-columns: minmax(14rem, 1fr) minmax(20rem, 2.5fr);
+  min-height: 0;
+}
+
+#content[data-view="grid"] {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+#navigation,
+#content > * {
   overflow: auto;
-  padding: 1rem;
+  padding: 0.75rem;
+}
+
+#content > [hidden] {
+  display: none;
+}
+
+#content:focus-visible,
+#notes:focus-visible,
+#editor:focus-visible {
+  outline-offset: -2px;
 }
 
 #navigation {
   background: var(--menu);
-  padding: 1rem 0.75rem;
+  padding: 0.5rem;
 }
 
 #navigation h2 {
-  font-size: 1rem;
-  margin: 1rem 0 0.25rem;
+  font-size: var(--size-small);
+  margin: 0.75rem 0 0.125rem 0.375rem;
 }
 
 #navigation button,
@@ -230,9 +365,8 @@ pre {
   background: none;
   border-color: transparent;
   display: flex;
-  gap: 0.5rem;
-  min-height: 3.25rem;
-  padding: 0 0.75rem 0 0.375rem;
+  gap: 0.375rem;
+  padding: 0.0625rem 0.5rem 0.0625rem 0.25rem;
 }
 
 #navigation .label {
@@ -247,36 +381,76 @@ pre {
   font-weight: 700;
 }
 
-#notes-list button[aria-current],
-#notes-list button[aria-current] .excerpt,
-#notes-list button[aria-current] .details {
-  background: var(--highlight);
-  color: var(--on-highlight);
-}
-
 #navigation button.drop-target {
-  border: 2px dashed var(--accent);
+  border: 1px dashed var(--accent);
+  outline: 1px dashed var(--accent);
 }
 
-.excerpt,
-.details,
 .hint,
 .empty {
   color: var(--text-soft);
 }
 
-#notes-list {
-  margin-top: 0.75rem;
+.notes-head {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  justify-content: space-between;
 }
 
-#notes-list li + li {
-  margin-top: 0.625rem;
+.empty {
+  display: grid;
+  gap: 0.5rem;
+  justify-items: center;
+  margin: 2rem auto;
+  max-width: 36rem;
+  text-align: center;
+}
+
+#notes-list {
+  margin-top: 0.5rem;
+}
+
+#notes-list ul {
+  display: grid;
+  gap: 0.5rem;
+}
+
+[data-view="grid"] #notes-list ul {
+  gap: 0.75rem;
+  grid-template-columns: repeat(auto-fill, minmax(min(13rem, 100%), 1fr));
 }
 
 #notes-list button {
+  align-content: start;
+  background: var(--note);
+  border-radius: var(--radius-card);
   display: grid;
+  gap: 0.25rem;
+  height: 100%;
   overflow-wrap: anywhere;
-  padding: 0.5rem 0.75rem;
+  padding: 0.5rem 0.625rem;
+}
+
+[data-view="grid"] #notes-list button {
+  grid-template-rows: auto 1fr auto;
+  min-height: 7rem;
+  padding: 0.75rem;
+}
+
+#notes-list strong {
+  font-size: 0.875rem;
+}
+
+[data-view="grid"] #notes-list .details {
+  grid-row: 3;
+}
+
+/* Le trait double signale la note ouverte sans toucher à sa couleur. */
+#notes-list button[aria-current] {
+  border-color: var(--text);
+  box-shadow: inset 0 0 0 1px var(--text);
 }
 
 .excerpt {
@@ -285,45 +459,113 @@ pre {
   white-space: nowrap;
 }
 
-.details,
-.hint {
-  font-size: 0.875rem;
+[data-view="grid"] .excerpt {
+  -webkit-box-orient: vertical;
+  display: -webkit-box;
+  -webkit-line-clamp: 8;
+  white-space: pre-line;
 }
 
+[data-view="grid"] .excerpt .task {
+  display: block;
+}
+
+.details,
+.hint,
+.note-date {
+  font-size: var(--size-small);
+}
+
+.excerpt,
+.details,
+.note-date,
+#editor .hint {
+  color: var(--note-soft);
+}
+
+/* La note est l'écran de saisie : sa couleur couvre tout, ses champs n'ont pas de cadre. */
 #editor {
+  background: var(--note);
   display: flex;
   flex-direction: column;
-  gap: 1rem;
+  gap: 0.5rem;
+}
+
+[data-view="list"] #editor {
+  border-left: 1px solid var(--line);
+}
+
+[data-view="list"] #note-back {
+  display: none;
+}
+
+#editor > [data-region] {
+  margin-inline: auto;
+  max-width: 44rem;
+  width: 100%;
+}
+
+#editor input[type="text"],
+#editor select,
+#editor button:not(.quiet, .primary) {
+  background: transparent;
+}
+
+#editor button:not(.primary):hover {
+  background: color-mix(in srgb, light-dark(#fff, #000) 25%, var(--note));
+}
+
+#editor #note-title,
+#editor #note-text,
+#editor .tasks input[type="text"] {
+  background: none;
+  border-color: transparent;
+}
+
+#editor ::placeholder {
+  color: var(--note-soft);
+  opacity: 1;
+}
+
+#editor option {
+  background: var(--card);
+  color: var(--text);
 }
 
 .welcome {
-  display: grid;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
   gap: 1rem;
-  justify-items: center;
-  margin: auto;
+  justify-content: center;
+  min-height: 0;
   text-align: center;
 }
 
+/* La scène prend la place qui reste, jamais plus : aucun personnage n'est coupé. */
 .scene {
   align-items: end;
+  container-type: size;
   display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-}
-
-.note-head {
-  align-items: end;
-  display: flex;
-  gap: 1rem;
-}
-
-.note-head .field {
   flex: 1;
-  min-width: 0;
+  justify-content: center;
+  max-height: 10rem;
+  min-height: 0;
 }
 
-#editor:focus-visible {
-  outline-offset: -3px;
+.scene .drawing {
+  height: auto;
+  width: min(10rem, 100cqh, 62cqw);
+}
+
+.scene .drawing + .drawing {
+  width: min(5.9rem, 59cqh, 36cqw);
+}
+
+@container (height < 5rem) {
+  .scene .drawing {
+    display: none;
+  }
 }
 
 [data-region] {
@@ -337,12 +579,19 @@ pre {
 
 [data-region="body"] {
   flex: 1 0 auto;
-  grid-template-rows: auto auto 1fr;
+  grid-template-rows: 1fr;
 }
 
-[data-region="body"] > .actions,
-[data-region="body"] > button {
-  justify-self: start;
+[data-region="rules"] {
+  gap: 0;
+}
+
+[data-region]:is([data-region="rules"], [data-region="meta"], [data-region="sync"]) {
+  padding-inline: 0.375rem;
+}
+
+[data-region="tools"] .actions {
+  gap: 0 0.25rem;
 }
 
 .field {
@@ -351,34 +600,68 @@ pre {
 }
 
 .fields {
+  align-items: start;
   display: grid;
-  gap: 0.75rem 1rem;
+  gap: 0.5rem 1rem;
   grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
 }
 
 .check {
   align-items: center;
   display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.5rem;
+  min-height: 1.5rem;
+}
+
+/* L'étiquette élargit la zone cliquable. */
+.check label {
+  padding-block: 0.25rem;
+}
+
+.swatches {
+  border: 0;
+  display: grid;
   gap: 0.5rem;
-  margin: 0.5rem 0;
+  grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr));
+  margin-inline: 0;
+  padding: 0;
+}
+
+.swatch {
+  align-items: center;
+  background: var(--note);
+  border: 1px solid var(--control-line);
+  border-radius: var(--radius);
+  cursor: pointer;
+  display: flex;
+  gap: 0.5rem;
+  min-height: 2.25rem;
+  padding: 0.25rem 0.625rem;
 }
 
 #note-title {
   font-size: 1.25rem;
-  font-weight: 600;
+  font-weight: 700;
+  padding-inline: 0.375rem;
+  width: 100%;
 }
 
 #note-text {
-  line-height: 1.6;
-  min-height: 16rem;
-  padding: 0.75rem;
-  resize: vertical;
+  field-sizing: content;
+  font-size: var(--size-text);
+  line-height: 1.5;
+  min-height: 12rem;
+  padding: 0.25rem 0.375rem;
+  resize: none;
   width: 100%;
 }
 
 .preview {
-  line-height: 1.6;
+  font-size: var(--size-text);
+  line-height: 1.5;
   max-width: 70ch;
+  padding-inline: 0.375rem;
   overflow-wrap: anywhere;
 }
 
@@ -396,7 +679,7 @@ pre {
 }
 
 .preview blockquote {
-  border-left: 4px solid var(--line);
+  border-left: 3px solid var(--line);
   padding-left: 1rem;
 }
 
@@ -411,15 +694,17 @@ pre {
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
-  margin-bottom: 0.5rem;
+  margin-bottom: 0.25rem;
 }
 
 .tasks li {
   align-items: center;
+  flex-wrap: nowrap;
 }
 
 .tasks input[type="text"] {
   flex: 1;
+  font-size: var(--size-text);
   min-width: 8rem;
 }
 
@@ -429,7 +714,7 @@ pre {
 
 .notice {
   background: var(--surface-alt);
-  border-left: 4px solid var(--line);
+  border-left: 3px solid var(--line);
   display: grid;
   gap: 0.75rem;
   padding: 0.75rem 1rem;
@@ -441,14 +726,49 @@ pre {
   grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
 }
 
+/* La mention est à droite du message ; dans une fenêtre étroite, elle passe en fin de page. */
+.bottom {
+  align-items: center;
+  border-top: 1px solid var(--line);
+  display: flex;
+  flex-direction: row-reverse;
+  justify-content: space-between;
+}
+
+.credits {
+  align-items: center;
+  color: var(--text-soft);
+  display: flex;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  font-size: var(--size-small);
+  gap: 0 0.25rem;
+  padding: 0 0.75rem;
+}
+
+.credits button {
+  color: inherit;
+  font-size: inherit;
+  min-height: 1.5rem;
+  padding: 0 0.125rem;
+  text-decoration: underline;
+}
+
+.licence {
+  font-size: var(--size-small);
+  max-height: none;
+  overflow: visible;
+  white-space: pre-wrap;
+}
+
 .status-bar {
   align-items: center;
   background: var(--surface);
-  border-top: 2px solid var(--line);
   display: flex;
-  gap: 0.5rem;
-  min-height: 3.5rem;
-  padding: 0.125rem 1rem;
+  font-size: var(--size-small);
+  gap: 0.375rem;
+  min-height: 1.75rem;
+  padding: 0 0.75rem;
 }
 
 dialog {
@@ -457,7 +777,7 @@ dialog {
   border-radius: 0.5rem;
   color: var(--text);
   max-width: min(44rem, 95vw);
-  padding: 1.5rem;
+  padding: 1.25rem;
   width: 100%;
 }
 
@@ -486,7 +806,7 @@ dialog .folder {
 @media (width <= 60rem) {
   /* Laisse visible l'élément qui prend le focus au-dessus du message fixe. */
   html {
-    scroll-padding-bottom: 4rem;
+    scroll-padding-bottom: 2.5rem;
   }
 
   body {
@@ -494,23 +814,52 @@ dialog .folder {
     min-height: 100vh;
   }
 
-  .columns {
-    grid-template-columns: minmax(13rem, 1fr) minmax(0, 2fr);
+  #content[data-view="list"] {
+    grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto 1fr;
   }
 
-  #navigation {
-    grid-row: span 2;
+  [data-view="list"] #editor {
+    border-left: 0;
+    border-top: 1px solid var(--line);
   }
 
   /* Sans cela, le message de synchronisation reste sous le bas de la fenêtre. */
+  .bottom {
+    display: contents;
+  }
+
+  .credits {
+    border-top: 1px solid var(--line);
+    padding-block: 0.25rem;
+  }
+
   .status-bar {
+    border-top: 1px solid var(--line);
     bottom: 0;
     position: sticky;
   }
 
-  #notes {
+  [data-view="list"] #notes {
     max-height: 50vh;
+  }
+}
+
+/* À l'accueil et en grille, tout tient dans la fenêtre : chaque partie défile de son côté. */
+@media (45rem < width <= 60rem) and (height >= 30rem) {
+  body:has(.welcome, [data-view="grid"]) {
+    height: 100vh;
+  }
+
+  body:has(.welcome) #content[data-view="list"] {
+    grid-template-rows: minmax(0, auto) minmax(6rem, 1fr);
+  }
+}
+
+/* Ici la page entière défile : la scène serait coupée par le bas de la fenêtre. */
+@media (width <= 45rem), (width <= 60rem) and (height < 30rem) {
+  .scene {
+    display: none;
   }
 }
 
@@ -518,10 +867,5 @@ dialog .folder {
   .columns {
     align-content: start;
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: none;
-  }
-
-  #navigation {
-    grid-row: auto;
   }
 }
