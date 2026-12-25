@@ -28,7 +28,11 @@ jobs:
           $exe = Get-ChildItem target/release/bundle/nsis/*.exe
           Start-Process $exe -ArgumentList '/S' -Wait
           Get-ChildItem "$env:LOCALAPPDATA\draftLoftPad" | Format-Table Name, Length
-          & "$env:EDGEWEBDRIVER\msedgedriver.exe" --version
+          # Le pilote de la machine suit Edge, pas WebView2 : on prend le sien.
+          $v = (Get-ChildItem "${env:ProgramFiles(x86)}\Microsoft\EdgeWebView\Application" -Directory | Where-Object Name -match '^\d+(\.\d+){3}$' | Sort-Object { [version]$_.Name } | Select-Object -Last 1).Name
+          Invoke-WebRequest "https://msedgedriver.microsoft.com/$v/edgedriver_win64.zip" -OutFile pilote.zip
+          Expand-Archive pilote.zip pilote
+          & pilote\msedgedriver.exe --version
       - name: Vérifier l'ouverture
         shell: pwsh
         run: |
@@ -46,7 +50,7 @@ jobs:
           exit 0
       - name: Essais
         shell: pwsh
-        run: node essais/essais.mjs "$env:LOCALAPPDATA\draftLoftPad\draftloftpad.exe" resultats "$env:EDGEWEBDRIVER\msedgedriver.exe"
+        run: node essais/essais.mjs "$env:LOCALAPPDATA\draftLoftPad\draftloftpad.exe" resultats "$PWD\pilote\msedgedriver.exe"
         env:
           AXE: node_modules/axe-core/axe.min.js
       - if: always()
