@@ -921,13 +921,12 @@ impl Library {
             .filter(|folder| !note.detached_from.contains(&folder.id))
             .find_map(|folder| matching_rule(note, folder));
         if let Some(rule) = rule {
-            let typed = !rule.notebook && !note.tags.iter().any(|t| text::follows(&rule.label, t));
-            let wait = typed && !paused && note.link(&rule.folder).is_none();
+            let wait = rule.typed && !paused && note.link(&rule.folder).is_none();
             return (!wait).then(|| (rule.folder.clone(), Some(rule)));
         }
-        if current.is_some_and(|rule| !still_applies(note, rule)) {
+        if let Some(old) = current.filter(|rule| !still_applies(note, rule)) {
             // Tag retiré : la note revient sur le téléphone.
-            return paused.then(|| (PHONE_FOLDER.to_owned(), None));
+            return (paused || !old.typed).then(|| (PHONE_FOLDER.to_owned(), None));
         }
         if links.is_empty() {
             let phone = note.phone_pending && !note.detached_from.iter().any(|f| f == PHONE_FOLDER);
@@ -1406,6 +1405,7 @@ pub(crate) fn matching_rule(note: &Note, folder: &Folder) -> Option<AppliedRule>
         folder: folder.id.clone(),
         label: label.clone(),
         notebook,
+        typed: !notebook && !note.tags.iter().any(|tag| text::follows(label, tag)),
     };
     let by_tag = folder
         .rule_tags
