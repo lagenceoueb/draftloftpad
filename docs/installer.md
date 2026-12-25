@@ -6,11 +6,11 @@ Installer l’application, l’autoriser, puis lui montrer le dossier des notes 
 
 ## Pourquoi une autorisation
 
-Windows et macOS vérifient la signature des applications, un certificat payant qui nomme leur éditeur. draftLoftPad n’en a pas encore. Votre système affiche donc un avertissement au premier lancement.
+Windows et macOS vérifient la signature des applications, un certificat payant qui nomme leur éditeur. draftLoftPad n’en a pas encore. Ces deux systèmes affichent donc un avertissement au premier lancement. Linux n’en affiche pas.
 
 ## Prérequis
 
-- Windows 10 (version 1803 ou suivante), Windows 11, ou macOS 13 et suivants ;
+- Windows 10 (version 1803 ou suivante), Windows 11, macOS 13 et suivants, ou Linux : Debian 12, Ubuntu 22.04, Linux Mint 21 et leurs versions suivantes, sur un processeur Intel ou AMD 64 bits ;
 - Quillpad réglé pour synchroniser ses notes dans un dossier du téléphone ;
 - un outil qui copie ce dossier vers l’ordinateur, par exemple kDrive ou Syncthing. draftLoftPad ne transporte pas les fichiers.
 
@@ -25,6 +25,26 @@ Windows et macOS vérifient la signature des applications, un certificat payant 
 1. Ouvrez le fichier `draftLoftPad_0.1.0_universal.dmg` et glissez l’application dans « Applications ».
 2. Lancez-la. macOS refuse de l’ouvrir : fermez le message.
 3. Ouvrez « Réglages Système », puis « Confidentialité et sécurité ». En bas de la page, cliquez sur « Ouvrir quand même » et confirmez.
+
+## Debian, Ubuntu et Linux Mint
+
+Le fichier `draftLoftPad_0.1.0_amd64.deb` s’installe comme les autres paquets, avec les droits d’administrateur.
+
+Ouvrez un terminal dans le dossier du fichier. Cette commande installe l’application et les bibliothèques dont elle a besoin :
+
+```sh
+sudo apt install ./draftLoftPad_0.1.0_amd64.deb
+```
+
+Gardez `./` : sans lui, `apt` cherche le paquet dans les dépôts du système. L’application apparaît ensuite dans le menu, sous « draftLoftPad ».
+
+Pour la désinstaller, dans n’importe quel terminal :
+
+```sh
+sudo apt remove draft-loft-pad
+```
+
+Vos notes et vos réglages restent en place.
 
 ## Premier réglage
 
