@@ -1,0 +1,451 @@
+/**
+ * Essais de draftLoftPad dans sa vraie fenêtre, avec de fausses notes.
+ * Usage : node essais.mjs <programme> <dossier des résultats> [pilote natif]
+ */
+import { spawn, execSync } from "node:child_process";
+import * as fs from "node:fs";
+import * as os from "node:os";
+import * as path from "node:path";
+import { createRequire } from "node:module";
+
+const [app, out, native] = process.argv.slice(2);
+const only = process.env.SEULEMENT?.split(",");
+fs.mkdirSync(out, { recursive: true });
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const results = [];
+const check = (name, ok, detail = "") => {
+  results.push({ name, ok, detail });
+  console.log(`${ok ? "OK   " : "ECHEC"} ${name}${detail === "" ? "" : ` | ${detail}`}`);
+};
+const info = (name, detail) => console.log(`INFO  ${name} | ${detail}`);
+
+const ELEMENT = "element-6066-11e4-a52e-4f735466cecf";
+let base = "";
+async function wd(method, url, body) {
+  const r = await fetch(`http://127.0.0.1:4444${url}`, {
+    method,
+    ...(body && { body: JSON.stringify(body), headers: { "content-type": "application/json" } }),
+  });
+  const { value } = await r.json();
+  if (!r.ok) throw new Error(`${value?.error} : ${String(value?.message).slice(0, 300)}`);
+  return value;
+}
+const js = (script, ...args) => wd("POST", `${base}/execute/sync`, { script, args });
+async function wait(what, test, ms = 8000) {
+  const end = Date.now() + ms;
+  let last;
+  for (;;) {
+    try {
+      last = await test();
+      if (last) return last;
+    } catch (e) {
+      last = e.message;
+    }
+    if (Date.now() > end) throw new Error(`attente : ${what} (${last})`);
+    await sleep(100);
+  }
+}
+const find = async (xpath) =>
+  (await wd("POST", `${base}/element`, { using: "xpath", value: xpath }))[ELEMENT];
+const click = (xpath) =>
+  wait(`clic ${xpath}`, async () => {
+    await wd("POST", `${base}/element/${await find(xpath)}/click`, {});
+    return true;
+  });
+const btn = (label, root = "") => `${root}//button[normalize-space()="${label}"]`;
+async function type(id, text) {
+  if (text === "") return;
+  await wait(`saisie #${id}`, async () => {
+    const e = await find(`//*[@id="${id}"]`);
+    await wd("POST", `${base}/element/${e}/clear`, {});
+    await wd("POST", `${base}/element/${e}/value`, { text });
+    return true;
+  });
+  // Quitter le champ, comme avec Tab.
+  await js(`document.activeElement.blur()`);
+  await sleep(150);
+}
+/** Ajoute une ligne à la fin du texte, au clavier. */
+async function append(text) {
+  const e = await find(`//*[@id="note-text"]`);
+  await js(`const t=document.getElementById("note-text");t.focus();t.setSelectionRange(t.value.length,t.value.length)`);
+  // Un saut de ligne se tape avec la touche Entrée.
+  await wd("POST", `${base}/element/${e}/value`, { text: text.replaceAll("\n", "\uE007") });
+  await sleep(1100);
+}
+const status = () => js(`return document.getElementById("status").textContent`);
+async function sync() {
+  await js(`document.getElementById("status").textContent=""`);
+  await click(btn("Synchroniser"));
+  return wait("synchronisation", async () => {
+    const s = await status();
+    return s.startsWith("Synchronisé") && s;
+  });
+}
+const nav = (label) => click(`//nav//button[span[@class="label"]="${label}"]`);
+const navCount = (label) =>
+  js(
+    `const b=[...document.querySelectorAll("nav button")].find(b=>b.querySelector(".label").textContent===arguments[0]);return b?Number(b.querySelector(".count").textContent):0`,
+    label,
+  );
+const list = () =>
+  js(`return [...document.querySelectorAll("#notes-list li")].map(l=>l.querySelector("strong").textContent+" | "+l.querySelector(".details").textContent)`);
+async function open(title) {
+  await click(`//*[@id="notes-list"]//button[strong="${title}"]`);
+  await wait(`note ${title}`, () => js(`return document.getElementById("note-title")?.value===arguments[0]`, title));
+}
+const openSync = () =>
+  js(`const d=document.querySelector('[data-region="sync"] details');if(d)d.open=true;d?.scrollIntoView()`);
+const syncState = () => js(`return document.querySelector('[data-region="sync"] summary')?.textContent??""`);
+async function toggleSync(value) {
+  await openSync();
+  await click(`//input[@id="note-sync"]`);
+  await wait("case", () => js(`return document.getElementById("note-sync").checked===arguments[0]`, value));
+  await sleep(300);
+}
+async function create(title, text) {
+  await click(btn("Créer une note"));
+  await wait("nouvelle note", () => js(`return document.getElementById("note-title")?.value===""`));
+  await type("note-title", title);
+  await sleep(200);
+  await append(text);
+}
+async function shot(name) {
+  fs.writeFileSync(path.join(out, `${name}.png`), Buffer.from(await wd("GET", `${base}/screenshot`), "base64"));
+}
+const axeSource = process.env.AXE ? fs.readFileSync(process.env.AXE, "utf8") : null;
+async function axe(name) {
+  if (!axeSource) return;
+  await js(axeSource);
+  const v = await wd("POST", `${base}/execute/async`, {
+    script: `const done=arguments[0];axe.run().then(r=>done(r.violations.map(v=>v.id+" ("+v.nodes.length+") "+v.nodes[0].target)))`,
+    args: [],
+  });
+  check(`Accessibilité (axe), ${name}`, v.length === 0, v.join("; "));
+}
+
+const read = (...p) => {
+  const f = path.join(...p);
+  return fs.existsSync(f) ? fs.readFileSync(f, "utf8") : null;
+};
+const write = (text, ...p) => {
+  const f = path.join(...p);
+  fs.mkdirSync(path.dirname(f), { recursive: true });
+  fs.writeFileSync(f, text);
+};
+const visible = (dir) => fs.readdirSync(dir).filter((n) => !n.startsWith(".")).sort();
+
+let driver;
+async function session(root) {
+  driver = spawn("tauri-driver", native ? ["--native-driver", native] : [], {
+    env: { ...process.env, DRAFTLOFTPAD_DATA: path.join(root, "donnees") },
+    stdio: "ignore",
+  });
+  await sleep(2500);
+  const s = await wd("POST", "/session", {
+    capabilities: { alwaysMatch: { "tauri:options": { application: path.resolve(app) } } },
+  });
+  base = `/session/${s.sessionId}`;
+  await wait("ouverture", () => js(`return document.querySelectorAll("nav button").length>0`), 20000);
+}
+async function quit() {
+  try {
+    await wd("DELETE", base);
+  } catch {}
+  driver.kill();
+  await sleep(1500);
+  if (process.platform === "win32") {
+    for (const p of ["draftloftpad", "msedgedriver", "tauri-driver"]) {
+      try {
+        execSync(`taskkill /F /T /IM ${p}.exe`, { stdio: "ignore" });
+      } catch {}
+    }
+    await sleep(1000);
+  }
+}
+/** La fenêtre de choix du système ne se pilote pas : la page reçoit le chemin. */
+async function answerPicker(folder) {
+  await js(
+    `window.__fetch??=window.fetch;const chosen=arguments[0];
+     window.fetch=(url,options)=>decodeURIComponent(String(url)).includes("plugin:dialog|open")
+       ?Promise.resolve(new Response(JSON.stringify(chosen),{headers:{"content-type":"application/json","tauri-response":"ok"}}))
+       :window.__fetch(url,options)`,
+    folder,
+  );
+}
+const dialogStatus = () => js(`return document.querySelector("dialog .status").textContent`);
+async function setPhone(dir) {
+  await click(btn("Réglages"));
+  await answerPicker(dir);
+  await click(`//dialog//button[starts-with(normalize-space(),"Choisir le dossier du téléphone") or starts-with(normalize-space(),"Changer le dossier du téléphone")]`);
+  await wait("dossier du téléphone", async () => (await dialogStatus()) === "Dossier enregistré.");
+  await click(btn("Fermer", "//dialog"));
+}
+async function addFolder(name, dir, { tags = "", inbox = "" }) {
+  await click(btn("Réglages"));
+  await answerPicker(dir);
+  const n = (await js(`return document.querySelectorAll("form.folder").length`)) - 1;
+  await type(`folder-${n}-name`, name);
+  await click(`//form[h4="Nouveau dossier"]//button[starts-with(normalize-space(),"Choisir un autre dossier")]`);
+  await type(`folder-${n}-inbox`, inbox);
+  await type(`folder-${n}-tags`, tags);
+  await click(`//form[h4="Nouveau dossier"]//button[@type="submit"]`);
+  const s = await wait("dossier ajouté", async () => (await dialogStatus()).startsWith("Dossier enregistré") && dialogStatus());
+  await click(btn("Fermer", "//dialog"));
+  return s;
+}
+
+async function scenario(name, run) {
+  if (only && !only.includes(name)) return;
+  console.log(`\n== ${name}`);
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), `essai-${name}-`));
+  const phone = path.join(root, "Quillpad");
+  fs.mkdirSync(phone);
+  try {
+    await session(root);
+    await run(root, phone);
+  } catch (e) {
+    check(`${name} : déroulement`, false, e.message);
+    try {
+      await shot(`echec-${name}`);
+    } catch {}
+  } finally {
+    await quit();
+  }
+}
+
+await scenario("accueil", async (root, phone) => {
+  await shot("accueil-sans-dossier");
+  await setPhone(phone);
+  await axe("accueil");
+  for (const [w, h] of [[1200, 800], [1200, 560], [800, 533], [900, 420], [360, 600]]) {
+    await wd("POST", `${base}/window/rect`, { width: w, height: h });
+    await sleep(500);
+    const r = await js(`const s=document.querySelector(".scene"),b=document.querySelector(".status-bar").getBoundingClientRect(),p=document.querySelector(".welcome p");
+      const imgs=[...s.querySelectorAll("img")].filter(i=>i.getClientRects().length&&i.getBoundingClientRect().height>1).map(i=>i.getBoundingClientRect());
+      return {w:innerWidth,h:innerHeight,images:imgs.length,bas:Math.round(Math.max(0,...imgs.map(i=>i.bottom))),barre:Math.round(b.top),large:document.documentElement.scrollWidth-innerWidth,defile:document.documentElement.scrollHeight-innerHeight,phrase:Math.round(p.getBoundingClientRect().bottom)}`);
+    const cut = r.images > 0 && r.bas > r.barre && r.defile <= 0;
+    check(`Accueil ${w} x ${h}`, !cut && r.large <= 0, JSON.stringify(r));
+    await shot(`accueil-${w}x${h}`);
+  }
+});
+
+await scenario("restauration", async (root, phone) => {
+  const text = "« Le phare s'allume à la tombée du jour. »\nLe gardien monte l'escalier";
+  const names = ["Phare", "Quai", "Digue"];
+  for (const n of names) write(`${text} ${n}`, phone, `${n}.txt.txt`);
+  for (let i = 1; i <= 12; i++) write(`Note ${i}`, phone, `Voisine ${i}.md`);
+  await setPhone(phone);
+  await sync();
+  check("Lecture : les fichiers du téléphone arrivent", (await navCount("Toutes les notes")) === 15);
+  for (const n of names) fs.rmSync(path.join(phone, `${n}.txt.txt`));
+  await sync();
+  check("Effacement du fichier : rien avant 2 minutes", (await navCount("Corbeille")) === 0);
+  await sleep(125_000);
+  await sync();
+  check("Effacement du fichier : notes en corbeille après le délai", (await navCount("Corbeille")) === 3);
+
+  // Ordre 1 : restaurer, synchroniser, suspendre.
+  await nav("Corbeille");
+  await open("Phare.txt");
+  await click(btn("Restaurer"));
+  await wait("restaurée", () => js(`return !!document.getElementById("note-sync")`));
+  await sync();
+  await toggleSync(false);
+  check("Restaurer, synchroniser, suspendre : fichier présent", read(phone, "Phare.txt.md") !== null, visible(phone).filter((n) => !n.startsWith("Voisine")).join(", "));
+  info("État affiché", await syncState());
+
+  // Ordre 2 : restaurer puis suspendre, sans synchroniser.
+  await open("Quai.txt");
+  await click(btn("Restaurer"));
+  await wait("restaurée", () => js(`return !!document.getElementById("note-sync")`));
+  await toggleSync(false);
+  await sync();
+  check("Restaurer, suspendre, sans synchroniser : fichier présent", read(phone, "Quai.txt.md") !== null, visible(phone).filter((n) => !n.startsWith("Voisine")).join(", "));
+  info("État affiché", await syncState());
+  await shot("suspendue");
+  await nav("Toutes les notes");
+  await open("Quai.txt");
+  await toggleSync(true);
+  await sync();
+  check("Reprise de la synchronisation : fichier présent", read(phone, "Quai.txt.md") !== null);
+
+  // Ordre 3 : trois clics rapprochés, sans attendre l'affichage.
+  await nav("Corbeille");
+  await open("Digue.txt");
+  await js(`const b=t=>[...document.querySelectorAll("button")].find(b=>b.textContent===t);b("Restaurer").click();b("Synchroniser").click();
+    const i=setInterval(()=>{const c=document.getElementById("note-sync");if(c){clearInterval(i);c.click()}},1)`);
+  await sleep(2500);
+  check("Clics rapprochés : fichier présent", read(phone, "Digue.txt.md") !== null, await syncState());
+  check("Restauration : textes intacts", names.every((n) => read(phone, `${n}.txt.md`) === `${text} ${n}`));
+});
+
+await scenario("corbeille", async (root, phone) => {
+  write("Une ligne", phone, "Phare.txt.txt");
+  await setPhone(phone);
+  await sync();
+  await open("Phare.txt");
+  await click(btn("Mettre à la corbeille"));
+  await wait("corbeille", async () => (await navCount("Corbeille")) === 1);
+  await sync();
+  check("Corbeille dans l'application : fichier supprimé", visible(phone).length === 0, visible(phone).join());
+  await nav("Corbeille");
+  await open("Phare.txt");
+  await click(btn("Restaurer"));
+  await wait("restaurée", async () => (await navCount("Corbeille")) === 0);
+  await sync();
+  check("Restaurer : fichier de retour", read(phone, "Phare.txt.md") === "Une ligne", visible(phone).join());
+  await nav("Toutes les notes");
+  await open("Phare.txt");
+  await click(btn("Mettre à la corbeille"));
+  await wait("corbeille", async () => (await navCount("Corbeille")) === 1);
+  await sync();
+  await nav("Corbeille");
+  await open("Phare.txt");
+  await click(btn("Supprimer définitivement..."));
+  await shot("suppression-definitive");
+  await click(btn("Supprimer la note", "//dialog"));
+  await wait("supprimée", async () => (await navCount("Corbeille")) === 0);
+  await sync();
+  check("Suppression définitive : ni note ni fichier", (await navCount("Toutes les notes")) === 0 && visible(phone).length === 0);
+});
+
+await scenario("conflit", async (root, phone) => {
+  for (const n of ["Deux", "Ici", "Fichier"]) write("Texte commun\n", phone, `${n}.txt.md`);
+  await setPhone(phone);
+  await sync();
+  for (const n of ["Deux", "Ici", "Fichier"]) {
+    await open(`${n}.txt`);
+    await toggleSync(false);
+    await append("Version ordinateur");
+    write("Texte commun\nVersion téléphone\n", phone, `${n}.txt.md`);
+    await sync();
+    check(`Conflit « ${n} » : rien ne bouge pendant la suspension`, read(phone, `${n}.txt.md`).includes("Version téléphone") && (await navCount("À trancher")) === 0);
+    await toggleSync(true);
+    const message = await sync();
+    check(`Conflit « ${n} » : annoncé`, (await js(`return document.getElementById("conflict-title")?.textContent`)) === "Cette note existe en deux versions", message);
+    if (n === "Deux") {
+      await js(`document.getElementById("conflict-title").scrollIntoView()`);
+      await shot("conflit");
+      await axe("conflit");
+    }
+    const label = { Deux: "Garder les deux", Ici: "Garder la version de l’application", Fichier: "Garder l’autre version" }[n];
+    await click(btn(label));
+    await wait("choix", async () => (await navCount("À trancher")) === 0);
+    await sync();
+  }
+  check("Garder l'application : fichier réécrit", read(phone, "Ici.txt.md") === "Texte commun\nVersion ordinateur", JSON.stringify(read(phone, "Ici.txt.md")));
+  await open("Fichier.txt");
+  check("Garder l'autre : la note prend le texte du fichier", (await js(`return document.getElementById("note-text").value`)).includes("Version téléphone"));
+  await click(btn("Anciennes versions..."));
+  const old = await wait("anciennes versions", () => js(`return document.querySelector("dialog pre")?.textContent`));
+  check("Garder l'autre : le texte écarté est dans les anciennes versions", old.includes("Version ordinateur"));
+  await click(btn("Fermer", "//dialog"));
+  await sleep(31_000);
+  await sync();
+  check("Garder les deux : premier fichier", read(phone, "Deux.txt.md")?.includes("Version ordinateur") === true);
+  const second = visible(phone).find((n) => n.startsWith("Deux.txt (autre version)"));
+  check("Garder les deux : second fichier", second !== undefined && read(phone, second).includes("Version téléphone"), visible(phone).join(", "));
+  info("Notes", (await list()).join(" / "));
+});
+
+await scenario("locale", async (root, phone) => {
+  await setPhone(phone);
+  await create("Brouillon", "Première ligne");
+  await sync();
+  check("Nouvelle note : pas de fichier avant 30 secondes", read(phone, "Brouillon.md") === null);
+  await sleep(31_000);
+  await sync();
+  check("Nouvelle note : fichier écrit après la pause", read(phone, "Brouillon.md") === "Première ligne");
+  await openSync();
+  await click(btn("Garder seulement dans draftLoftPad"));
+  await shot("garder-ici");
+  await click(btn("Supprimer le fichier", "//dialog"));
+  await wait("fichier supprimé", () => read(phone, "Brouillon.md") === null);
+  check("Garder ici : fichier supprimé, note présente", (await list())[0]?.includes("seulement ici") === true, (await list()).join());
+  await append("\nDeuxième ligne");
+  await sync();
+  await sleep(31_000);
+  await sync();
+  check("Garder ici : aucune écriture ensuite", visible(phone).length === 0);
+  await openSync();
+  await click(btn("Rattacher"));
+  await wait("rattachée", () => read(phone, "Brouillon.md") !== null);
+  check("Rattacher : fichier complet", read(phone, "Brouillon.md") === "Première ligne\nDeuxième ligne", JSON.stringify(read(phone, "Brouillon.md")));
+  info("État affiché", await syncState());
+});
+
+await scenario("tags", async (root, phone) => {
+  const sparks = path.join(root, "Atelier", "Étincelles");
+  const tech = path.join(root, "Note Tech");
+  fs.mkdirSync(sparks, { recursive: true });
+  fs.mkdirSync(path.join(tech, "Projets"), { recursive: true });
+  write("Ancienne note du coffre", tech, "Projets", "Ancienne.md");
+  await setPhone(phone);
+  info("Réponse au dossier Étincelles", await addFolder("Étincelles", sparks, { tags: "ecriture" }));
+  info("Réponse au dossier Note Tech", await addFolder("Note Tech", tech, { tags: "tech", inbox: "Inbox" }));
+  await create("Idée", "Un phare sans mer #ecriture");
+  await create("Courses", "Du pain");
+  await create("Serveur", "Purger le cache #tech");
+  write("Une île #Écriture", phone, "Du téléphone.md");
+  await sleep(31_000);
+  await sync();
+  check("#ecriture : dans Étincelles", visible(sparks).includes("Idée.md"), visible(sparks).join(", "));
+  check("#ecriture : pas dans Quillpad", !visible(phone).includes("Idée.md"), visible(phone).join(", "));
+  check("Sans tag : dans Quillpad", read(phone, "Courses.md") === "Du pain");
+  check("Sans tag : pas dans Étincelles", !visible(sparks).includes("Courses.md"));
+  check("Note du téléphone avec #Écriture : original et copie", visible(phone).includes("Du téléphone.md") && visible(sparks).includes("Du téléphone.md"));
+  check("Inbox : créé et rempli", read(tech, "Inbox", "Serveur.md") === "Purger le cache #tech");
+  check("Coffre entier : anciennes notes ni importées ni modifiées", read(tech, "Projets", "Ancienne.md") === "Ancienne note du coffre" && !(await list()).some((n) => n.startsWith("Ancienne")));
+  fs.renameSync(path.join(tech, "Inbox", "Serveur.md"), path.join(tech, "Projets", "Serveur.md"));
+  await sync();
+  await open("Serveur");
+  await append("\nPuis redémarrer");
+  await sync();
+  check("Fichier trié hors d'Inbox : suivi à sa nouvelle place", read(tech, "Projets", "Serveur.md") === "Purger le cache #tech\nPuis redémarrer" && read(tech, "Inbox", "Serveur.md") === null);
+  write("Un phare sans mer #ecriture\nVu dans Obsidian", sparks, "Idée.md");
+  await sync();
+  await open("Idée");
+  check("Changement fait dans Obsidian : reçu", (await js(`return document.getElementById("note-text").value`)).includes("Vu dans Obsidian"));
+  await shot("tags");
+  await axe("note ouverte");
+  await click(btn("Réglages"));
+  await sleep(300);
+  await axe("réglages");
+  await shot("reglages");
+  await click(btn("Fermer", "//dialog"));
+});
+
+await scenario("nonsync", async (root, phone) => {
+  write("A", phone, "À jour.md");
+  write("S", phone, "Suspendue.md");
+  write("L", phone, "Locale.md");
+  await setPhone(phone);
+  await sync();
+  check("Tout est à jour : pas de rubrique", (await navCount("Non synchronisées")) === 0);
+  await open("Suspendue");
+  await toggleSync(false);
+  await open("Locale");
+  await openSync();
+  await click(btn("Garder seulement dans draftLoftPad"));
+  await click(btn("Supprimer le fichier", "//dialog"));
+  await wait("locale", () => read(phone, "Locale.md") === null);
+  await click(btn("Créer une note"));
+  await sleep(500);
+  await create("En attente", "Bientôt");
+  await sync();
+  await nav("Non synchronisées");
+  await sleep(500);
+  const rows = await list();
+  for (const [title, label] of [["Sans titre", "à titrer"], ["Suspendue", "synchronisation suspendue"], ["Locale", "seulement ici"], ["En attente", "pas encore écrite"]]) {
+    check(`Non synchronisées : ${title}`, rows.some((r) => r.startsWith(title) && r.includes(label)));
+  }
+  check("Non synchronisées : pas la note à jour", !rows.some((r) => r.startsWith("À jour")), rows.join(" / "));
+  await shot("non-synchronisees");
+  await axe("non synchronisées");
+});
+
+fs.writeFileSync(path.join(out, "resultats.json"), JSON.stringify({ systeme: `${os.type()} ${os.release()}`, results }, null, 1));
+const failed = results.filter((r) => !r.ok);
+console.log(`\n${results.length - failed.length} réussis, ${failed.length} en échec`);
+process.exitCode = failed.length ? 1 : 0;
