@@ -1,5 +1,6 @@
 /** Liste des notes de la vue ouverte. */
-import type { Filter, Folder, NoteSummary } from "./api";
+import type { Filter, Folder, NoteColor, NoteSummary } from "./api";
+import { colorPicker } from "./colors";
 import { el } from "./dom";
 import { crayon, drawing } from "./drawings";
 import { formatDate } from "./messages";
@@ -85,6 +86,7 @@ export function renderNoteList(
     phone: Folder | undefined;
   },
   open: (id: string) => void,
+  setColor: (id: string, color: NoteColor) => void,
 ): HTMLElement {
   if (notes.length === 0) {
     return el(
@@ -105,7 +107,6 @@ export function renderNoteList(
           draggable: view.filter.kind !== "trash",
           attrs: {
             "data-note": note.id,
-            "data-color": note.color,
             "aria-current": note.id === view.currentId ? "true" : null,
           },
           onclick: () => {
@@ -119,7 +120,12 @@ export function renderNoteList(
       item.addEventListener("dragstart", (event) => {
         event.dataTransfer?.setData(DRAG_TYPE, note.id);
       });
-      return el("li", {}, item);
+      const picker =
+        view.filter.kind !== "trash" &&
+        colorPicker(note.title || "Sans titre", note.color, (color) => {
+          setColor(note.id, color);
+        });
+      return el("li", { attrs: { "data-color": note.color } }, item, picker);
     }),
   );
 }
