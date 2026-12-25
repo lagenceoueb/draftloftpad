@@ -255,6 +255,11 @@ pre {
   gap: 0.25rem;
 }
 
+.signature {
+  color: var(--text-soft);
+  font-size: var(--size-small);
+}
+
 .top-bar search {
   align-items: center;
   display: flex;
@@ -285,11 +290,11 @@ pre {
   background: none;
   border-color: transparent;
   display: grid;
-  min-height: 3rem;
+  min-height: 2.5rem;
   padding: 0;
   place-items: center;
   position: relative;
-  width: 3rem;
+  width: 2.5rem;
 }
 
 /* Le nom reste dans la page pour les lecteurs d'écran, et s'affiche au survol ou au clavier. */
