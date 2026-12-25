@@ -22,6 +22,7 @@ const note: Note = {
   localOnly: false,
   links: [
     {
+      base: "empreinte",
       folder: "telephone",
       path: "Le phare.md",
       direction: null,
@@ -199,6 +200,34 @@ it("prévient avant de garder une note seulement ici", async () => {
   click("Supprimer le fichier");
   await vi.waitFor(() => {
     expect(sent("keep_local")).toEqual([{ id: "a" }]);
+  });
+});
+
+it("réécrit les fichiers dès la sortie de la corbeille", async () => {
+  current.trashedAt = 1;
+  click("Synchroniser");
+  await vi.waitFor(() => {
+    expect(document.querySelector("#note-sync")).toBeNull();
+  });
+  calls = [];
+  click("Restaurer");
+  await vi.waitFor(() => {
+    expect(sent("sync")).toHaveLength(1);
+  });
+  expect(calls[0]?.command).toBe("restore_note");
+});
+
+it("dit si une note suspendue a des fichiers", async () => {
+  const state = () => document.querySelector('[data-region="sync"] summary')?.textContent;
+  current.syncEnabled = false;
+  click("Synchroniser");
+  await vi.waitFor(() => {
+    expect(state()).toContain("ne touche plus à ses fichiers");
+  });
+  current.links = current.links.map((link) => ({ ...link, base: null }));
+  click("Synchroniser");
+  await vi.waitFor(() => {
+    expect(state()).toContain("Aucun fichier n’est encore écrit");
   });
 });
 

@@ -160,3 +160,28 @@ fn notes_missing_from_the_folders_are_listed() {
     assert_eq!(pc.library.navigation().not_synced, 4);
     assert_eq!(pc.library.list(&Filter::NotSynced, "").len(), 4);
 }
+
+#[test]
+fn counters_keep_the_names_read_by_the_interface() {
+    let pc = Computer::new();
+    let value = serde_json::to_value(pc.library.navigation()).unwrap();
+    let names: Vec<&str> = value
+        .as_object()
+        .unwrap()
+        .keys()
+        .map(String::as_str)
+        .collect();
+    assert_eq!(
+        names,
+        [
+            "all",
+            "archived",
+            "conflicts",
+            "folders",
+            "notSynced",
+            "notebooks",
+            "tags",
+            "trash"
+        ]
+    );
+}

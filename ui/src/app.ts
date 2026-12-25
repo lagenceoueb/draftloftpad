@@ -334,7 +334,11 @@ export class App {
         }, "Note mise à la corbeille. Ses fichiers seront supprimés à la prochaine synchronisation.");
       },
       restore: () => {
-        this.onNote((note) => api.restore(note.id), "Note restaurée.");
+        this.onNote(async (note) => {
+          await api.restore(note.id);
+          // Tout de suite : suspendue avant l'envoi, la note resterait sans fichier.
+          this.showReport(await api.sync());
+        }, "Note restaurée.");
       },
       purge: () => {
         void this.purge();

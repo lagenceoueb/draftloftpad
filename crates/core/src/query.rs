@@ -92,6 +92,7 @@ pub struct NavCount {
 
 /// Compteurs du menu.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Navigation {
     /// Notes ni archivées ni à la corbeille.
     pub all: usize,

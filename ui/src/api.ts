@@ -36,6 +36,8 @@ export interface Placement {
 }
 
 export interface Link extends Placement {
+  /** Empreinte du dernier texte commun, absente avant la première écriture. */
+  base: string | null;
   direction: Direction | null;
   missingSince: number | null;
   released: boolean;

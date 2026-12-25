@@ -450,8 +450,12 @@ export class Editor {
 
     let state = "Cette note reste sur cet ordinateur.";
     if (note.localOnly) state = "Gardée seulement dans draftLoftPad.";
-    else if (!note.syncEnabled) state = "Synchronisation suspendue. Les fichiers restent en place.";
-    else if (links.length > 0) state = `Liée à : ${links.map((l) => nameOf(l.folder)).join(", ")}.`;
+    else if (!note.syncEnabled) {
+      state = links.some((link) => link.base !== null)
+        ? "Synchronisation suspendue. draftLoftPad ne touche plus à ses fichiers."
+        : "Synchronisation suspendue. Aucun fichier n’est encore écrit.";
+    } else if (links.length > 0)
+      state = `Liée à : ${links.map((l) => nameOf(l.folder)).join(", ")}.`;
     else if (note.phonePending && folders.some((folder) => folder.id === PHONE_FOLDER)) {
       state = note.title
         ? "Partira à la prochaine synchronisation, vers le dossier prévu pour ses tags ou son carnet, sinon vers le téléphone."
