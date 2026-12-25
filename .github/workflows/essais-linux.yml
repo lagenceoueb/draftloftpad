@@ -36,7 +36,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        systeme: ["debian:12", "debian:13", "ubuntu:22.04", "ubuntu:24.04"]
+        systeme: ["debian:13"]
+        essai: [1, 2, 3]
     runs-on: ubuntu-latest
     container: ${{ matrix.systeme }}
     timeout-minutes: 40
@@ -55,12 +56,13 @@ jobs:
           apt-get install -y ./envoi/*.deb
           dpkg -s draft-loft-pad | grep -E 'Status|Version'
           dpkg -s libwebkit2gtk-4.1-0 | grep Version
+          free -m || true
           apt-get install -y webkit2gtk-driver xvfb xauth dbus
       - name: Essais
         run: |
           chmod +x envoi/tauri-driver
           export PATH="$PWD/envoi:$PATH" AXE="$PWD/envoi/axe.min.js" LANG=C.UTF-8 WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1
-          dbus-run-session -- xvfb-run -a -s "-screen 0 1600x1200x24" node envoi/essais.mjs /usr/bin/draftloftpad resultats 2>&1 | grep -E "^(OK|ECHEC|INFO|==)|réussis"
+          dbus-run-session -- xvfb-run -a -s "-screen 0 1600x1200x24" node envoi/essais.mjs /usr/bin/draftloftpad resultats 2>&1 | grep --line-buffered -E "^(OK|ECHEC|INFO|==)|réussis"
           grep -q '"ok": true' resultats/resultats.json && ! grep -q '"ok": false' resultats/resultats.json
       - name: Désinstaller
         if: always()

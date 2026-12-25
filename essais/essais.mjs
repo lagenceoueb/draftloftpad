@@ -24,6 +24,8 @@ let base = "";
 async function wd(method, url, body) {
   const r = await fetch(`http://127.0.0.1:4444${url}`, {
     method,
+    // Un pilote qui ne répond plus fait échouer l'essai, pas toute la batterie.
+    signal: AbortSignal.timeout(60_000),
     ...(body && { body: JSON.stringify(body), headers: { "content-type": "application/json" } }),
   });
   const { value } = await r.json();
