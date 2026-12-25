@@ -5,7 +5,7 @@ import axe from "axe-core";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { beforeEach, expect, it, vi } from "vitest";
 
-import type { Note, SyncReport } from "../src/api";
+import type { FolderRule, Note, SyncReport } from "../src/api";
 
 const note: Note = {
   id: "a",
@@ -14,6 +14,7 @@ const note: Note = {
   revision: 1,
   tags: ["roman"],
   notebook: "Nouvelles",
+  color: "default",
   pinned: false,
   archived: false,
   modifiedAt: 1_800_000_000_000,
@@ -41,6 +42,7 @@ const report: SyncReport = {
   trashed: 0,
   conflicts: 0,
   suspended: [],
+  relocations: [],
   notices: [],
 };
 
@@ -56,6 +58,8 @@ let calls: { command: string; args: unknown }[] = [];
 let current: Note;
 let syncReport: SyncReport;
 let empty: boolean;
+let ruleFails: boolean;
+let ruleState: FolderRule["state"];
 
 function answer(command: string, args: unknown): unknown {
   calls.push({ command, args });
@@ -65,7 +69,7 @@ function answer(command: string, args: unknown): unknown {
         settings: {
           folders: [
             { ...folder, id: "telephone", name: "Quillpad", path: "/q" },
-            { ...folder, id: "romans", name: "Romans", path: "/r" },
+            { ...folder, id: "romans", name: "Romans", path: "/r", ruleTags: ["ecriture"] },
           ],
           newNotesToPhone: true,
         },
@@ -100,6 +104,12 @@ function answer(command: string, args: unknown): unknown {
       return structuredClone(current);
     case "save_text":
       return ++current.revision;
+    case "set_folder_rule":
+      // eslint-disable-next-line @typescript-eslint/only-throw-error -- le cœur renvoie un objet
+      if (ruleFails) throw { code: "folderUnavailable" };
+      return null;
+    case "folder_rules":
+      return [{ folder: "romans", name: "Romans", tag: "ecriture", state: ruleState }];
     case "sync":
       return syncReport;
     default:
@@ -126,10 +136,13 @@ async function expectAccessible(): Promise<void> {
 }
 
 beforeEach(async () => {
+  localStorage.clear();
   calls = [];
   current = structuredClone(note);
   syncReport = report;
   empty = false;
+  ruleFails = false;
+  ruleState = "off";
   const page = new DOMParser().parseFromString(readFileSync("ui/index.html", "utf8"), "text/html");
   document.documentElement.lang = page.documentElement.lang;
   document.body.innerHTML = page.body.innerHTML;
@@ -257,6 +270,23 @@ it("n'efface rien sans accord quand beaucoup de fichiers manquent", async () => 
   expect(sent("confirm_deletions")).toEqual([]);
 });
 
+it("demande l'accord avant de sortir des notes du téléphone", async () => {
+  syncReport = {
+    ...report,
+    relocations: [{ folder: "romans", folderName: "Romans", titles: ["A", "B"] }],
+  };
+  click("Synchroniser");
+  await vi.waitFor(() => {
+    expect(document.querySelector("[role=alert]")?.textContent).toContain("2 notes du téléphone");
+  });
+  await expectAccessible();
+  expect(sent("answer_relocations")).toEqual([]);
+  click("Laisser ces notes sur le téléphone");
+  await vi.waitFor(() => {
+    expect(sent("answer_relocations")).toEqual([{ folder: "romans", accept: false }]);
+  });
+});
+
 it("montre les notes que les dossiers n'ont pas encore", async () => {
   expect(document.querySelector("#notes-list")?.textContent).toContain("pas encore écrite");
   click("Non synchronisées 1");
@@ -301,4 +331,99 @@ it("illustre le menu sans rien ajouter à lire", () => {
   expect(images.length).toBeGreaterThan(5);
   expect(images.filter((image) => image.getAttribute("alt") !== "")).toEqual([]);
   expect(document.querySelector("h1")?.textContent.trim()).toBe("draftLoftPad");
+});
+
+const isHidden = (selector: string) => document.querySelector<HTMLElement>(selector)?.hidden;
+
+it("remplace la grille par la note, puis y revient sur la même carte", async () => {
+  expect([isHidden("#notes"), isHidden("#editor")]).toEqual([true, false]);
+  expect(document.activeElement?.id).toBe("editor");
+  click("Retour aux notes");
+  await vi.waitFor(() => {
+    expect([isHidden("#notes"), isHidden("#editor")]).toEqual([false, true]);
+  });
+  expect(document.activeElement?.getAttribute("data-note")).toBe("a");
+  await expectAccessible();
+});
+
+it("garde le choix de la liste, avec la note à côté", async () => {
+  click("Afficher en liste");
+  expect(localStorage.getItem("affichage")).toBe("liste");
+  expect([isHidden("#notes"), isHidden("#editor")]).toEqual([false, false]);
+  await expectAccessible();
+});
+
+it("enregistre la saisie avant de revenir à la grille", async () => {
+  const area = document.querySelector<HTMLTextAreaElement>("#note-text");
+  if (!area) throw new Error("éditeur absent");
+  area.value = "Trois gardiens";
+  area.dispatchEvent(new Event("input"));
+  click("Retour aux notes");
+  await vi.waitFor(() => {
+    expect(isHidden("#editor")).toBe(true);
+  });
+  expect(sent("save_text")).toEqual([{ id: "a", text: "Trois gardiens", revision: 1 }]);
+});
+
+it("change la couleur de la note", async () => {
+  click("Changer la couleur");
+  await expectAccessible();
+  document.querySelector<HTMLInputElement>("#color-teal")?.click();
+  current.color = "teal";
+  await vi.waitFor(() => {
+    expect(document.querySelector<HTMLElement>("#editor")?.dataset.color).toBe("teal");
+  });
+  expect(sent("set_color")).toEqual([{ id: "a", color: "teal" }]);
+});
+
+it("envoie la note vers un dossier avec une case à cocher", async () => {
+  const box = () => document.querySelector<HTMLInputElement>("#send-romans");
+  expect(box()?.labels?.[0]?.textContent).toBe("Envoyer vers Romans (#ecriture)");
+  expect(box()?.checked).toBe(false);
+  calls = [];
+  box()?.click();
+  await vi.waitFor(() => {
+    expect(sent("sync")).toHaveLength(1);
+  });
+  expect(sent("set_folder_rule")).toEqual([{ id: "a", folder: "romans", value: true }]);
+
+  // Le tag est aussi dans le texte : la case ne peut plus l'enlever seule.
+  ruleState = "text";
+  click("Synchroniser");
+  await vi.waitFor(() => {
+    expect(box()?.disabled).toBe(true);
+  });
+  expect(box()?.checked).toBe(true);
+  await expectAccessible();
+});
+
+it("nomme les pictos et ferme leur nom avec Échap", () => {
+  const picto = document.querySelector<HTMLElement>("#new-note");
+  expect(picto?.textContent.trim()).toBe("Créer une note");
+  document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+  expect(picto?.classList.contains("tip-closed")).toBe(true);
+  picto?.focus();
+  expect(picto?.classList.contains("tip-closed")).toBe(false);
+});
+
+it("demande avant de sortir une note du téléphone", async () => {
+  click("Déplacer");
+  await vi.waitFor(() => {
+    expect(document.querySelector("dialog")?.textContent).toContain("hors du téléphone");
+  });
+  expect(sent("attach")).toEqual([]);
+  await expectAccessible();
+  click("Déplacer la note");
+  await vi.waitFor(() => {
+    expect(sent("attach")).toEqual([{ id: "a", folder: "romans" }]);
+  });
+});
+
+it("décoche la case si la note n'a pas pu être rangée", async () => {
+  ruleFails = true;
+  document.querySelector<HTMLInputElement>("#send-romans")?.click();
+  await vi.waitFor(() => {
+    expect(document.querySelector("#status")?.textContent).toContain("introuvable");
+  });
+  expect(document.querySelector<HTMLInputElement>("#send-romans")?.checked).toBe(false);
 });

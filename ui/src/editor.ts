@@ -1,19 +1,33 @@
 /** Éditeur : titre, texte ou liste de tâches, rangement et synchronisation. */
 import { openUrl } from "@tauri-apps/plugin-opener";
 
-import { PHONE_FOLDER, type ConflictChoice, type Direction, type Folder, type Note } from "./api";
+import {
+  PHONE_FOLDER,
+  type ConflictChoice,
+  type Direction,
+  type Folder,
+  type FolderRule,
+  type Note,
+  type NoteColor,
+} from "./api";
+import { chooseColor } from "./colors";
 import { button, checkbox, el, field, select, splitLabels } from "./dom";
-import { crayon, drawing, machine, plume } from "./drawings";
+import { crayon, drawing, machine } from "./drawings";
 import { renderMarkdown } from "./markdown";
 import { DIRECTIONS, formatDate } from "./messages";
 import { formatTasks, parseTasks, type Task } from "./tasks";
 
 export interface EditorActions {
+  /** Ferme la note et revient à la grille. */
+  back: () => void;
   /** Le texte a changé : à enregistrer bientôt. */
   edited: () => void;
   rename: (title: string) => void;
   setTags: (tags: string[]) => void;
+  /** Pose ou retire le tag d'un dossier, ce qui y déplace la note ou l'en sort. */
+  setFolderRule: (folder: string, on: boolean) => void;
   setNotebook: (notebook: string | null) => void;
+  setColor: (color: NoteColor) => void;
   togglePinned: () => void;
   toggleArchived: () => void;
   trash: () => void;
@@ -23,15 +37,15 @@ export interface EditorActions {
   resolve: (choice: ConflictChoice) => void;
   setSyncEnabled: (enabled: boolean) => void;
   setDirection: (folder: string, direction: Direction | null) => void;
+  /** Déplace la note : elle n'a qu'un fichier, dans un seul dossier. */
   attach: (folder: string) => void;
-  detach: (folder: string) => void;
-  moveFromPhone: (folder: string) => void;
   keepLocal: () => void;
 }
 
 export interface EditorContext {
   folders: readonly Folder[];
   notebooks: readonly string[];
+  rules: readonly FolderRule[];
 }
 
 export class Editor {
@@ -71,6 +85,11 @@ export class Editor {
     if (this.note?.id === id) this.pendingText ??= text;
   }
 
+  /** Les cases de rangement seront redessinées, même si rien n'a changé. */
+  invalidateRules(): void {
+    this.keys.delete("rules");
+  }
+
   /** Titre affiché, s'il n'a pas encore été validé. */
   pendingTitle(): string | null {
     const input = this.root.querySelector<HTMLInputElement>("#note-title");
@@ -95,6 +114,7 @@ export class Editor {
       note = { ...note, text: this.note.text, revision: this.note.revision };
     }
     this.note = note;
+    this.root.dataset.color = note?.color ?? "default";
     if (!note) {
       this.root.replaceChildren(
         el(
@@ -110,10 +130,16 @@ export class Editor {
     if (this.root.querySelector("[data-region]") === null) this.root.replaceChildren();
     const readOnly = note.trashedAt !== null;
     this.region("conflict", [note.conflict, note.text], () => this.conflict(note));
-    this.region("head", [note.title, note.pinned, note.archived, readOnly], () => this.head(note));
+    this.region("tools", this.toolsKey(note), () => this.tools(note));
+    this.region("head", [note.title, note.trashedAt], () => this.head(note));
+    this.region("rules", [context.rules, note.localOnly, readOnly], () =>
+      readOnly || note.localOnly ? [] : this.rules(context.rules),
+    );
     this.region("body", this.bodyKey(note), () => this.body(note));
-    this.region("meta", [note.tags, note.notebook, context.notebooks, readOnly], () =>
-      readOnly ? [] : this.meta(note, context),
+    this.region(
+      "meta",
+      [note.tags, note.notebook, context.notebooks, note.modifiedAt, readOnly],
+      () => this.meta(note, context, readOnly),
     );
     this.region(
       "sync",
@@ -156,10 +182,17 @@ export class Editor {
     return JSON.stringify([note.revision, note.trashedAt, this.preview, this.asText]);
   }
 
+  private toolsKey(note: Note): string {
+    const { pinned, archived, trashedAt, color } = note;
+    const list = parseTasks(note.text) !== null;
+    return JSON.stringify([pinned, archived, trashedAt, color, this.preview, this.asText, list]);
+  }
+
   private redrawBody(focusId?: string): void {
     const { note } = this;
     if (!note) return;
     if (this.pendingText !== null) note.text = this.pendingText;
+    this.region("tools", this.toolsKey(note), () => this.tools(note));
     this.region("body", this.bodyKey(note), () => this.body(note));
     if (focusId) document.getElementById(focusId)?.focus();
   }
@@ -169,6 +202,47 @@ export class Editor {
     this.actions.edited();
   }
 
+  /** Actions de la note, au-dessus d'elle comme dans Quillpad. */
+  private tools(note: Note): HTMLElement[] {
+    const { actions } = this;
+    const quiet = (label: string, run: () => void) => button(label, run, "quiet");
+    const back = quiet("Retour aux notes", actions.back);
+    back.id = "note-back";
+    if (note.trashedAt !== null) {
+      return [
+        el(
+          "div",
+          { className: "actions" },
+          back,
+          button("Restaurer", actions.restore, "primary"),
+          quiet("Supprimer définitivement...", actions.purge),
+        ),
+        el("p", { className: "notice" }, `À la corbeille depuis le ${formatDate(note.trashedAt)}.`),
+      ];
+    }
+    const isList = parseTasks(note.text) !== null;
+    let mode = this.modeButton("Afficher l’aperçu", "preview", true);
+    if (this.preview) mode = this.modeButton("Modifier le texte", "preview", false);
+    else if (isList && !this.asText)
+      mode = this.modeButton("Modifier comme du texte", "asText", true);
+    else if (isList) mode = this.modeButton("Afficher les cases à cocher", "asText", false);
+    return [
+      el(
+        "div",
+        { className: "actions" },
+        back,
+        mode,
+        quiet("Changer la couleur...", () => {
+          chooseColor(note.color, actions.setColor);
+        }),
+        quiet(note.pinned ? "Désépingler" : "Épingler", actions.togglePinned),
+        quiet(note.archived ? "Désarchiver" : "Archiver", actions.toggleArchived),
+        quiet("Anciennes versions...", actions.showHistory),
+        quiet("Mettre à la corbeille", actions.trash),
+      ),
+    ];
+  }
+
   private head(note: Note): HTMLElement[] {
     const title = el("input", {
       id: "note-title",
@@ -176,35 +250,22 @@ export class Editor {
       value: note.title,
       maxLength: 200,
       autocomplete: "off",
+      placeholder: "Titre",
       disabled: note.trashedAt !== null,
     });
     title.addEventListener("change", () => {
       this.actions.rename(title.value);
     });
-    const { actions } = this;
-    const buttons =
-      note.trashedAt !== null
-        ? [
-            button("Restaurer", actions.restore, "primary"),
-            button("Supprimer définitivement...", actions.purge),
-          ]
-        : [
-            button(note.pinned ? "Désépingler" : "Épingler", actions.togglePinned),
-            button(note.archived ? "Désarchiver" : "Archiver", actions.toggleArchived),
-            button("Anciennes versions...", actions.showHistory),
-            button("Mettre à la corbeille", actions.trash),
-          ];
+    title.addEventListener("keydown", (event) => {
+      if (event.key !== "Enter" || event.isComposing) return;
+      event.preventDefault();
+      // Quitter le champ enregistre le titre.
+      (document.getElementById("note-text") ?? document.getElementById("task-0"))?.focus();
+    });
     return [
       el("h2", { className: "visually-hidden" }, note.title || "Sans titre"),
-      el("div", { className: "note-head" }, field("Titre", title), drawing(plume, 88)),
-      el("div", { className: "actions" }, ...buttons),
-      note.trashedAt !== null
-        ? el(
-            "p",
-            { className: "notice" },
-            `À la corbeille depuis le ${formatDate(note.trashedAt)}.`,
-          )
-        : el("span", { hidden: true }),
+      el("label", { className: "visually-hidden", htmlFor: "note-title" }, "Titre"),
+      title,
     ];
   }
 
@@ -259,38 +320,42 @@ export class Editor {
         event.preventDefault();
         if (/^(https?|mailto):/.test(link.href)) void openUrl(link.href);
       });
-      return note.trashedAt !== null
-        ? [content]
-        : [this.modeButton("Modifier le texte", "preview", false), content];
+      return [content];
     }
 
     const tasks = this.asText ? null : parseTasks(note.text);
-    if (tasks)
-      return [this.modeButton("Modifier comme du texte", "asText", true), this.tasks(tasks)];
+    if (tasks) return [this.tasks(tasks)];
 
-    const area = el("textarea", { id: "note-text", value: note.text, spellcheck: true });
+    const area = el("textarea", {
+      id: "note-text",
+      value: note.text,
+      spellcheck: true,
+      placeholder: "Écrivez votre note",
+      attrs: { "aria-describedby": "note-text-hint" },
+    });
     area.addEventListener("input", () => {
       this.edit(area.value);
     });
     return [
-      el(
-        "div",
-        { className: "actions" },
-        this.modeButton("Afficher l’aperçu", "preview", true),
-        this.asText && parseTasks(note.text)
-          ? this.modeButton("Afficher les cases à cocher", "asText", false)
-          : null,
-      ),
-      el("label", { htmlFor: "note-text" }, "Texte (Markdown)"),
+      el("label", { className: "visually-hidden", htmlFor: "note-text" }, "Texte"),
       area,
+      el(
+        "p",
+        { id: "note-text-hint", className: "visually-hidden" },
+        "La mise en forme Markdown est acceptée.",
+      ),
     ];
   }
 
   private modeButton(label: string, mode: "preview" | "asText", value: boolean): HTMLElement {
-    const node = button(label, () => {
-      this[mode] = value;
-      this.redrawBody(value || mode === "asText" ? "mode-switch" : "note-text");
-    });
+    const node = button(
+      label,
+      () => {
+        this[mode] = value;
+        this.redrawBody(value || mode === "asText" ? "mode-switch" : "note-text");
+      },
+      "quiet",
+    );
     node.id = "mode-switch";
     return node;
   }
@@ -332,12 +397,16 @@ export class Editor {
         tasks.splice(index + 1, 0, { text: "", done: false });
         redraw(index + 1);
       });
-      const remove = button("Retirer", () => {
-        tasks.splice(index, 1);
-        // Une liste vide deviendrait un texte vide : on garde une ligne.
-        if (tasks.length === 0) tasks.push({ text: "", done: false });
-        redraw(Math.max(0, index - 1));
-      });
+      const remove = button(
+        "×",
+        () => {
+          tasks.splice(index, 1);
+          // Une liste vide deviendrait un texte vide : on garde une ligne.
+          if (tasks.length === 0) tasks.push({ text: "", done: false });
+          redraw(Math.max(0, index - 1));
+        },
+        "quiet",
+      );
       remove.setAttribute("aria-label", `Retirer la tâche ${index + 1}`);
       return el("li", {}, done, text, remove);
     };
@@ -347,14 +416,43 @@ export class Editor {
       "div",
       {},
       list,
-      button("Ajouter une tâche", () => {
-        tasks.push({ text: "", done: false });
-        redraw(tasks.length - 1);
-      }),
+      button(
+        "Ajouter une tâche",
+        () => {
+          tasks.push({ text: "", done: false });
+          redraw(tasks.length - 1);
+        },
+        "quiet",
+      ),
     );
   }
 
-  private meta(note: Note, context: EditorContext): HTMLElement[] {
+  /** Une case par dossier qui attend un tag : cocher suffit pour y envoyer la note. */
+  private rules(rules: readonly FolderRule[]): HTMLElement[] {
+    return rules.map(({ folder, name, tag, state }) => {
+      const id = `send-${folder}`;
+      const box = checkbox(id, `Envoyer vers ${name} (#${tag})`, state !== "off", (on) => {
+        this.actions.setFolderRule(folder, on);
+      });
+      const input = box.querySelector("input");
+      if (state === "text" && input) {
+        input.disabled = true;
+        input.setAttribute("aria-describedby", `${id}-hint`);
+        box.append(
+          el(
+            "p",
+            { id: `${id}-hint`, className: "hint" },
+            "Le tag est écrit dans le texte : effacez-le là pour décocher.",
+          ),
+        );
+      }
+      return box;
+    });
+  }
+
+  private meta(note: Note, context: EditorContext, readOnly: boolean): HTMLElement[] {
+    const date = el("p", { className: "note-date" }, `Modifiée le ${formatDate(note.modifiedAt)}`);
+    if (readOnly) return [date];
     const notebook = el("input", {
       id: "note-notebook",
       type: "text",
@@ -375,6 +473,7 @@ export class Editor {
       this.actions.setTags(splitLabels(tags.value));
     });
     return [
+      date,
       el(
         "div",
         { className: "fields" },
@@ -397,8 +496,6 @@ export class Editor {
     const links = note.links.filter((link) => !link.released);
     const nameOf = (id: string) =>
       id === PHONE_FOLDER ? "Téléphone" : (folders.find((f) => f.id === id)?.name ?? id);
-    const onPhone = links.some((link) => link.folder === PHONE_FOLDER);
-    const vaults = folders.filter((folder) => folder.id !== PHONE_FOLDER);
     const free = folders.filter((folder) => !links.some((link) => link.folder === folder.id));
 
     const rows = links.map((link) => {
@@ -412,38 +509,23 @@ export class Editor {
         const value = DIRECTIONS.find(([key]) => key === direction.value)?.[0] ?? null;
         this.actions.setDirection(link.folder, value);
       });
-      const detach = button("Détacher", () => {
-        this.actions.detach(link.folder);
-      });
-      detach.setAttribute("aria-label", `Détacher de ${name}`);
-      return el(
-        "li",
-        {},
-        field(`${name} : ${link.path}`, direction),
-        link.folder === PHONE_FOLDER ? null : detach,
-      );
+      return el("li", {}, field(`${name} : ${link.path}`, direction));
     });
 
-    const chooser = (
-      id: string,
-      label: string,
-      hint: string,
-      targets: readonly Folder[],
-      action: string,
-      run: (folder: string) => void,
-    ): HTMLElement | null => {
-      if (targets.length === 0) return null;
+    const move = (): HTMLElement | null => {
+      const [first] = free;
+      if (!first) return null;
       const list = select(
-        id,
-        targets.map((folder) => [folder.id, nameOf(folder.id)] as const),
-        targets[0]?.id ?? "",
+        "attach-to",
+        free.map((folder) => [folder.id, nameOf(folder.id)] as const),
+        first.id,
       );
       return el(
         "div",
         { className: "chooser" },
-        field(label, list, hint),
-        button(action, () => {
-          run(list.value);
+        field("Déplacer vers", list, "La note a un seul fichier, dans un seul dossier."),
+        button("Déplacer", () => {
+          this.actions.attach(list.value);
         }),
       );
     };
@@ -455,7 +537,7 @@ export class Editor {
         ? "Synchronisation suspendue. draftLoftPad ne touche plus à ses fichiers."
         : "Synchronisation suspendue. Aucun fichier n’est encore écrit.";
     } else if (links.length > 0)
-      state = `Liée à : ${links.map((l) => nameOf(l.folder)).join(", ")}.`;
+      state = `Rangée dans : ${links.map((l) => nameOf(l.folder)).join(", ")}.`;
     else if (note.phonePending && folders.some((folder) => folder.id === PHONE_FOLDER)) {
       state = note.title
         ? "Partira à la prochaine synchronisation, vers le dossier prévu pour ses tags ou son carnet, sinon vers le téléphone."
@@ -476,29 +558,12 @@ export class Editor {
               this.actions.setSyncEnabled,
             ),
         rows.length > 0 ? el("ul", { className: "links" }, ...rows) : null,
-        chooser(
-          "attach-to",
-          "Rattacher à",
-          "Une copie liée y sera tenue à jour.",
-          free,
-          "Rattacher",
-          this.actions.attach,
-        ),
-        onPhone
-          ? chooser(
-              "move-to",
-              "Déplacer hors du téléphone, vers",
-              "Le fichier quitte le téléphone, où Quillpad met la note à la corbeille.",
-              vaults,
-              "Déplacer",
-              this.actions.moveFromPhone,
-            )
-          : null,
+        move(),
         note.localOnly
           ? el(
               "p",
               {},
-              "Elle n’est écrite dans aucun dossier partagé. Rattachez-la à un dossier pour la partager.",
+              "Elle n’est écrite dans aucun dossier partagé. Déplacez-la vers un dossier pour la partager.",
             )
           : button("Garder seulement dans draftLoftPad", this.actions.keepLocal),
       ),

@@ -1,4 +1,4 @@
-//! Tags, carnets et emplacements partagés entre les ordinateurs.
+//! Tags, carnets, couleurs et emplacements partagés entre les ordinateurs.
 //!
 //! Chaque note a une fiche JSON dans `.draftloftpad/notes`, un dossier caché
 //! placé dans celui du téléphone. Quillpad et Obsidian l'ignorent, et l'outil
@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::error::{Error, Result};
 use crate::fsio;
-use crate::model::{Millis, Note, NoteId, Placement};
+use crate::model::{AppliedRule, Departure, Millis, Note, NoteColor, NoteId, Placement};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -24,6 +24,8 @@ pub(crate) struct SharedNote {
     pub tags: Vec<String>,
     #[serde(default)]
     pub notebook: Option<String>,
+    #[serde(default)]
+    pub color: NoteColor,
     #[serde(default)]
     pub pinned: bool,
     #[serde(default)]
@@ -36,6 +38,10 @@ pub(crate) struct SharedNote {
     pub placements: Vec<Placement>,
     #[serde(default)]
     pub detached_from: Vec<String>,
+    #[serde(default)]
+    pub ruled_by: Option<AppliedRule>,
+    #[serde(default)]
+    pub departures: Vec<Departure>,
 }
 
 impl SharedNote {
@@ -58,6 +64,7 @@ impl SharedNote {
             title: note.title.clone(),
             tags: note.tags.clone(),
             notebook: note.notebook.clone(),
+            color: note.color,
             pinned: note.pinned,
             archived: note.archived,
             created_at: note.created_at,
@@ -65,6 +72,8 @@ impl SharedNote {
             sync_enabled: note.sync_enabled,
             placements,
             detached_from: note.detached_from.clone(),
+            ruled_by: note.ruled_by.clone(),
+            departures: note.departures.clone(),
         })
     }
 
@@ -81,12 +90,15 @@ impl SharedNote {
         note.title.clone_from(&self.title);
         note.tags.clone_from(&self.tags);
         note.notebook.clone_from(&self.notebook);
+        note.color = self.color;
         note.pinned = self.pinned;
         note.archived = self.archived;
         note.created_at = self.created_at;
         note.meta_modified_at = self.meta_modified_at;
         note.sync_enabled = self.sync_enabled;
         note.detached_from.clone_from(&self.detached_from);
+        note.ruled_by.clone_from(&self.ruled_by);
+        note.departures.clone_from(&self.departures);
         for link in &mut note.links {
             // Un emplacement disparu de la fiche a été déplacé ailleurs :
             // son absence ici ne sera pas prise pour un effacement.
@@ -134,6 +146,7 @@ impl SharedStore {
             let safe = shared
                 .placements
                 .iter()
+                .chain(shared.departures.iter().map(|departure| &departure.at))
                 .all(|at| fsio::is_safe_relative(&at.path));
             // Le nom doit correspondre : les copies de conflit sont écartées,
             // et un identifiant ne peut pas désigner un autre fichier.

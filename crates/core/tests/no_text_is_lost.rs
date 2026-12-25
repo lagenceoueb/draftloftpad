@@ -62,7 +62,13 @@ fn remember(current: &mut Vec<(String, String)>, place: String, text: &str) {
 fn play(seed: u64) {
     let mut dice = Dice(seed * 2 + 1);
     let mut pc = Computer::new();
-    let folder = pc.add_vault(FolderInput::default());
+    let folder = pc.add_vault(FolderInput {
+        rule_tags: vec!["roman".into()],
+        ..FolderInput::default()
+    });
+    pc.library
+        .answer_relocations(&folder, true, pc.now)
+        .unwrap();
     // Textes que personne n'a remplacés ni effacés en les ayant sous les yeux.
     let mut current: Vec<(String, String)> = Vec::new();
     let mut serial = 0;
@@ -115,7 +121,8 @@ fn play(seed: u64) {
             7 => {
                 if let Some(id) = dice.pick(&ids) {
                     let target = [folder.as_str(), PHONE_FOLDER][dice.roll(2)];
-                    pc.library.attach(&id, target, pc.now).unwrap();
+                    // Refusé si le fichier a changé : c'est le but.
+                    let _ = pc.library.attach(&id, target, pc.now);
                 }
             }
             8 => {
@@ -129,8 +136,10 @@ fn play(seed: u64) {
             }
             9 => {
                 if let Some(id) = dice.pick(&ids) {
-                    // Refusé si le fichier a changé : c'est le but.
-                    let _ = pc.library.move_from_phone(&id, &folder, pc.now);
+                    let value = dice.roll(2) == 0;
+                    pc.library
+                        .set_folder_rule(&id, &folder, value, pc.now)
+                        .unwrap();
                 }
             }
             10 => {
@@ -186,6 +195,21 @@ fn play(seed: u64) {
         (0, 0, 0, 0),
         "graine {seed} : {report:?}"
     );
+
+    // Une note, un fichier : jamais deux copies du même texte.
+    if report.conflicts == 0 {
+        let mut known = BTreeSet::new();
+        for dir in [&pc.phone, &pc.vault] {
+            for name in files(dir) {
+                let text = fs::read_to_string(dir.join(&name)).unwrap();
+                assert!(known.insert(text), "graine {seed} : {name} en double");
+            }
+        }
+        for summary in pc.library.list(&Filter::All, "") {
+            let note = pc.library.note(&summary.id).unwrap();
+            assert!(note.links.len() <= 1, "graine {seed} : {note:?}");
+        }
+    }
 }
 
 // Quatre tests, que cargo lance en même temps sur plusieurs cœurs.

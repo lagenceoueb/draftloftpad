@@ -116,6 +116,14 @@ fn obsidian_tag(tag: &str) -> String {
     tag.split_whitespace().collect::<Vec<_>>().join("-")
 }
 
+/// Le tag suit-il la règle ? Comme dans Obsidian, la règle `roman` accepte
+/// aussi `roman/chapitre-1`.
+pub(crate) fn follows(rule: &str, tag: &str) -> bool {
+    fold(tag)
+        .strip_prefix(&fold(rule))
+        .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+}
+
 /// Part des lignes communes à deux textes, de 0 à 100.
 pub(crate) fn similarity(a: &str, b: &str) -> usize {
     let lines = |text: &str| -> Vec<String> {

@@ -14,7 +14,7 @@ use zip::ZipArchive;
 
 use crate::error::{Error, Result};
 use crate::library::Library;
-use crate::model::{Millis, Note};
+use crate::model::{Millis, Note, NoteColor};
 use crate::names;
 use crate::text;
 
@@ -65,6 +65,7 @@ struct BackupNote {
     modified_date: Option<i64>,
     attachments: Vec<serde::de::IgnoredAny>,
     notebook_id: Option<i64>,
+    color: NoteColor,
     tags: Vec<Named>,
 }
 
@@ -149,10 +150,15 @@ impl Library {
             let mut all_tags = known.tags.clone();
             all_tags.extend(tags);
             let notebook = known.notebook.clone().or(notebook.map(ToOwned::to_owned));
+            let color = match known.color {
+                NoteColor::Default => item.color,
+                chosen => chosen,
+            };
             let pinned = known.pinned || item.is_pinned;
             let archived = known.archived || item.is_archived || item.is_hidden;
             self.set_tags(&id, all_tags, now)?;
             self.set_notebook(&id, notebook.as_deref(), now)?;
+            self.set_color(&id, color, now)?;
             self.set_pinned(&id, pinned, now)?;
             self.set_archived(&id, archived, now)?;
         }

@@ -187,12 +187,12 @@ export function openSettings(initial: AppInfo, actions: SettingsActions): void {
         "Par exemple Inbox. Laissez vide pour les créer à la racine.",
       ),
       field(
-        "Rattacher les notes portant ces tags",
+        "Ranger ici les notes portant ces tags",
         tags,
         "Dans le champ Tags ou écrits #tag dans le texte. Séparez-les par des virgules.",
       ),
       suggestions,
-      field("Rattacher les notes de ces carnets", notebooks, "Séparez-les par des virgules."),
+      field("Ranger ici les notes de ces carnets", notebooks, "Séparez-les par des virgules."),
       writeTags,
       el(
         "div",
@@ -243,7 +243,7 @@ export function openSettings(initial: AppInfo, actions: SettingsActions): void {
         el(
           "p",
           {},
-          "Un dossier d’Obsidian ou d’ailleurs, où vos notes auront une copie liée. Les fichiers qui s’y trouvent déjà ne sont ni importés ni modifiés : pour voir des notes existantes, choisissez leur dossier dans la partie « Téléphone ».",
+          "Un dossier d’Obsidian ou d’ailleurs, où ranger certaines notes à la place du téléphone. Les fichiers qui s’y trouvent déjà ne sont ni importés ni modifiés : pour voir des notes existantes, choisissez leur dossier dans la partie « Téléphone ».",
         ),
         ...folders.map(folderForm),
         folderForm(null, folders.length),
