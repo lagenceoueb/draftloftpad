@@ -1,7 +1,7 @@
 # draftLoftPad
 
 > [!WARNING]
-> Version d’essai : ne l’utilisez pas sur de vraies notes. Le moteur de synchronisation est couvert par des tests automatiques, mais l’application n’a pas encore servi avec un vrai téléphone. Essayez-la sur un dossier de notes sans valeur.
+> Version d’essai. Nous l’utilisons sous Windows avec un vrai téléphone, mais depuis peu. Avant de lui confier vos notes, copiez leur dossier ailleurs et exportez une sauvegarde depuis Quillpad.
 
 draftLoftPad est inspiré de [Quillpad](https://github.com/quillpad/quillpad), une application de notes libre pour Android. Il reprend ses fonctions sur ordinateur et échange les notes avec elle par de simples fichiers Markdown, qu’Obsidian sait lire aussi. C’est un projet indépendant, sans lien avec les auteurs de Quillpad.
 
@@ -14,7 +14,7 @@ draftLoftPad est inspiré de [Quillpad](https://github.com/quillpad/quillpad), u
 - import de la sauvegarde zip de Quillpad ;
 - corbeille, et anciennes versions des textes remplacés.
 
-Des essais automatiques ouvrent l’application sous Windows, Debian et Ubuntu. La version pour macOS n’a pas encore été essayée.
+Des essais automatiques ouvrent l’application sous Windows, macOS, Debian et Ubuntu. Personne ne l’a encore utilisée au quotidien sur un Mac.
 
 Les rappels, les pièces jointes et le chiffrement viendront ensuite.
 

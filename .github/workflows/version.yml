@@ -62,6 +62,8 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
+          # Un retour à la ligne collé avec la clé la rendrait illisible.
+          TAURI_SIGNING_PRIVATE_KEY=$(tr -d '[:space:]' <<< "$TAURI_SIGNING_PRIVATE_KEY")
           for paquet in livraison/*-setup.exe livraison/*.app.tar.gz livraison/*.deb; do
             npx tauri signer sign --app-version "$VERSION" "$paquet"
           done

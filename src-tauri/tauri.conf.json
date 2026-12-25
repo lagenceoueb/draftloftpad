@@ -40,7 +40,8 @@
     ],
     "windows": {
       "nsis": {
-        "languages": ["French", "English"]
+        "languages": ["French", "English"],
+        "installerHooks": "windows/hooks.nsh"
       }
     },
     "linux": {
@@ -55,7 +56,7 @@
   },
   "plugins": {
     "updater": {
-      "pubkey": "",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEY1NDMwOEU3RDNCNzRFODQKUldTRVRyZlQ1d2hEOVU0L1NwK296R0N2cUk0Y2dqZnBoZ3doT2lsOThTOG81VElxd3g3RnRxY1UK",
       "requireSignedVersion": true,
       "endpoints": [
         "https://github.com/lagenceoueb/draftloftpad/releases/latest/download/latest.json"

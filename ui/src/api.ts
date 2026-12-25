@@ -216,6 +216,7 @@ export const api = {
   setFolder: (input: FolderInput) => invoke<string>("set_folder", { input }),
   removeFolder: (id: string) => invoke<null>("remove_folder", { id }),
   setNewNotesToPhone: (value: boolean) => invoke<null>("set_new_notes_to_phone", { value }),
+  closing: () => invoke<null>("closing"),
   checkUpdate: () => invoke<AvailableUpdate | null>("check_update"),
   downloadUpdate: (version: string) => invoke<null>("download_update", { version }),
   installUpdate: () => invoke<null>("install_update"),

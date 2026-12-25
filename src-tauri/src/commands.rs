@@ -18,7 +18,7 @@ use serde::Serialize;
 use tauri::ipc::Invoke;
 use tauri::{AppHandle, State};
 
-use crate::updates;
+use crate::{closing, updates};
 
 /// Bibliothèque ouverte à la première demande : une erreur d'ouverture
 /// arrive ainsi jusqu'à l'interface, qui peut l'expliquer.
@@ -110,6 +110,7 @@ pub fn handler() -> impl Fn(Invoke) -> bool + Send + Sync + 'static {
         set_new_notes_to_phone,
         set_tag_box,
         import_backup,
+        closing::closing,
         updates::check_update,
         updates::download_update,
         updates::install_update,
