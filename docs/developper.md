@@ -74,4 +74,4 @@ npm run installer
 
 ## Installeurs des deux systèmes
 
-Un ordinateur ne fabrique que l’installeur de son propre système. GitHub peut produire les deux : dans l’onglet « Actions » du dépôt, choisissez « Installeurs », puis « Run workflow ». Les fichiers se téléchargent en bas de la page du résultat, pendant 30 jours.
+Un ordinateur ne fabrique que l’installeur de son propre système. GitHub peut produire les deux : dans l’onglet « Actions » du dépôt, choisissez « Installeurs », puis « Run workflow » et le système voulu. Les fichiers se téléchargent en bas de la page du résultat, pendant 30 jours.
