@@ -46,6 +46,9 @@ pub enum Error {
     /// Le sous-dossier d'arrivée sort du dossier ou serait ignoré.
     #[error("sous-dossier d'arrivée refusé")]
     InvalidInbox,
+    /// Obsidian ne lirait pas ce tag.
+    #[error("tag refusé")]
+    InvalidTag,
     /// Une note doit avoir un titre pour cette opération.
     #[error("titre vide")]
     EmptyTitle,

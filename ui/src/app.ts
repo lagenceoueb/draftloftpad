@@ -223,11 +223,14 @@ export class App {
     const id = this.currentId;
     const note = id === null ? null : await api.getNote(id);
     const rules = id === null ? [] : await api.folderRules(id);
+    const checked = id === null ? null : await api.tagBoxChecked(id);
+    const tagBox = this.info?.settings.tagBox;
     await clickFinished();
     this.editor.show(note, {
       folders: this.info?.settings.folders ?? [],
       notebooks: notebooks.map(({ name }) => name),
       rules,
+      tagBox: tagBox && checked !== null ? { ...tagBox, checked } : null,
     });
     document.title = note ? `${note.title || "Sans titre"} | draftLoftPad` : "draftLoftPad";
     this.applyView();
@@ -263,7 +266,7 @@ export class App {
     if (!this.grid || this.currentId === null) return;
     await this.flush();
     this.currentId = null;
-    this.editor.show(null, { folders: [], notebooks: [], rules: [] });
+    this.editor.show(null, { folders: [], notebooks: [], rules: [], tagBox: null });
     this.applyView();
     document.title = "draftLoftPad";
   }
@@ -483,6 +486,21 @@ export class App {
           on ? "Tag ajouté." : "Tag retiré.",
         );
       },
+      checkTagBox: (on: boolean) => {
+        this.onNote(
+          async (note) => {
+            try {
+              await api.checkTagBox(note.id, on);
+            } catch (error) {
+              // La case revient à ce que dit le texte.
+              this.editor.invalidateRules();
+              await this.refresh();
+              throw error;
+            }
+          },
+          on ? "Tag écrit dans la note." : "Tag retiré de la note.",
+        );
+      },
       setNotebook: (notebook: string | null) => {
         this.onNote(
           (note) => api.setNotebook(note.id, notebook),
@@ -645,6 +663,9 @@ export class App {
       },
       setNewNotesToPhone: async (value) => {
         await api.setNewNotesToPhone(value);
+      },
+      setTagBox: async (tag, name) => {
+        await api.setTagBox(tag, name);
       },
       importBackup: (path) => api.importBackup(path),
       knownTags: () => this.knownTags,

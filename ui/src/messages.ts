@@ -39,6 +39,8 @@ export function errorMessage(error: unknown): string {
       return "Ce dossier n’est plus dans les réglages. Ajoutez-le de nouveau pour l’utiliser.";
     case "folderUnavailable":
       return "Ce dossier est introuvable sur le disque. Branchez le disque ou choisissez un autre dossier.";
+    case "invalidTag":
+      return "Obsidian ne lirait pas ce tag. Gardez des lettres, des chiffres, - ou _, avec au moins une lettre.";
     case "folderReceiveOnly":
       return "Ce dossier va seulement vers l’application. Changez son sens dans les réglages pour y écrire.";
     case "folderOverlap":

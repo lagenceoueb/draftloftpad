@@ -2,6 +2,7 @@
 
 use std::collections::HashMap;
 use std::fmt::Write as _;
+use std::ops::Range;
 
 use sha2::{Digest, Sha256};
 use unicode_normalization::{UnicodeNormalization, char::is_combining_mark};
@@ -168,11 +169,22 @@ pub(crate) fn same_label(a: &str, b: &str) -> bool {
     fold(a) == fold(b)
 }
 
-/// Tags écrits dans le texte, selon les règles d'Obsidian : `#` après un
-/// blanc, puis des lettres, chiffres, `_`, `-` ou `/`, dont un non-chiffre.
-/// « # Titre » est un titre. Le code et l'en-tête YAML sont ignorés.
+/// Tags écrits dans le texte, sans répétition.
 pub(crate) fn hashtags(text: &str) -> Vec<String> {
     let mut tags: Vec<String> = Vec::new();
+    for (_, tag) in tag_spans(text) {
+        if !tags.contains(&tag) {
+            tags.push(tag);
+        }
+    }
+    tags
+}
+
+/// Place et nom des tags du texte, selon les règles d'Obsidian : `#` après un
+/// blanc, puis des lettres, chiffres, `_`, `-` ou `/`, dont un non-chiffre.
+/// « # Titre » est un titre. Le code et l'en-tête YAML sont ignorés.
+fn tag_spans(text: &str) -> Vec<(Range<usize>, String)> {
+    let mut spans = Vec::new();
     let mut fence: Option<&str> = None;
     for line in split_frontmatter(text).1.lines() {
         let start = line.trim_start();
@@ -199,13 +211,99 @@ pub(crate) fn hashtags(text: &str) -> Vec<String> {
                 let tag: String = rest[..end].trim_end_matches('/').nfc().collect();
                 let named = tag.chars().any(|c| !c.is_numeric());
                 // `#a#b` n'est pas un tag dans Obsidian.
-                if named && !rest[end..].starts_with('#') && !tags.contains(&tag) {
-                    tags.push(tag);
+                if named && !rest[end..].starts_with('#') {
+                    // `word` est un morceau de `text`.
+                    let at = word.as_ptr().addr() - text.as_ptr().addr();
+                    spans.push((at..at + 1 + end, tag));
                 }
             }
         }
     }
-    tags
+    spans
+}
+
+/// Nom de tag accepté par Obsidian, sans `#` ni espace, ou `None`.
+pub(crate) fn valid_tag(input: &str) -> Option<String> {
+    let tag: String = obsidian_tag(input.trim().trim_start_matches('#'))
+        .nfc()
+        .collect();
+    (hashtags(&format!("#{tag}")) == [tag.clone()]).then_some(tag)
+}
+
+/// Le texte porte-t-il ce tag, ou l'un de ses sous-tags ?
+pub(crate) fn has_tag(text: &str, tag: &str) -> bool {
+    tag_spans(text).iter().any(|(_, found)| follows(tag, found))
+}
+
+/// Écrit le tag à la fin du texte. Dans une liste de tâches, il suit la
+/// dernière tâche : une ligne de plus n'en serait plus une.
+pub(crate) fn with_tag(text: &str, tag: &str) -> String {
+    if has_tag(text, tag) {
+        return text.to_owned();
+    }
+    let body = text.trim_end();
+    let last = body.lines().next_back().unwrap_or_default();
+    let only_tags = !last.is_empty()
+        && last
+            .split_whitespace()
+            .all(|word| word.starts_with('#') && !hashtags(word).is_empty());
+    let separator = if body.is_empty() {
+        ""
+    } else if only_tags || task_progress(body).is_some() {
+        " "
+    } else {
+        "\n\n"
+    };
+    let tagged = format!("{body}{separator}#{tag}");
+    if has_tag(&tagged, tag) {
+        tagged
+    } else {
+        // Un bloc de code resté ouvert avalerait un tag posé à la fin.
+        format!("#{tag}\n\n{text}")
+    }
+}
+
+/// Retire le tag et ses sous-tags. Au milieu d'une phrase, seul le `#` part :
+/// le mot en fait partie.
+pub(crate) fn without_tag(text: &str, tag: &str) -> String {
+    let mut result = text.to_owned();
+    for (span, _) in tag_spans(text)
+        .into_iter()
+        .rev()
+        .filter(|(_, found)| follows(tag, found))
+    {
+        let line_start = result[..span.start].rfind('\n').map_or(0, |at| at + 1);
+        let line_end = result[span.end..]
+            .find('\n')
+            .map_or(result.len(), |at| span.end + at);
+        let before = result[line_start..span.start].trim();
+        let after = result[span.end..line_end].trim();
+        let is_tag = |word: &str| word.starts_with('#') && !hashtags(word).is_empty();
+        if !after.split_whitespace().all(is_tag) {
+            result.replace_range(span.start..=span.start, "");
+        } else if before.is_empty() && after.is_empty() {
+            // La ligne ne portait que ce tag : elle part, blancs compris.
+            let head = result[..line_start].trim_end().len();
+            let tail = result[line_end..].trim_start_matches('\n').to_owned();
+            result.truncate(head);
+            if !tail.is_empty() {
+                if head > 0 {
+                    result.push_str("\n\n");
+                }
+                result.push_str(&tail);
+            }
+        } else {
+            let from = result[line_start..span.start].trim_end().len() + line_start;
+            // Une tâche vide garde l'espace après sa case.
+            let gap = if before.is_empty() || !before.ends_with(']') {
+                ""
+            } else {
+                " "
+            };
+            result.replace_range(from..span.end, gap);
+        }
+    }
+    result
 }
 
 /// Nombre de tâches faites et total, si le texte est une liste de tâches.
@@ -299,6 +397,63 @@ mod tests {
         let text = "## Titre\nn#1 #12 a#b https://exemple.fr/#ancre\n`#code` \\#échappé #\n```\n#bloc\n```\n#vrai";
         assert_eq!(hashtags(text), ["vrai"]);
         assert!(hashtags("---\ntitre: #non\n---\ntexte").is_empty());
+    }
+
+    #[test]
+    fn a_tag_is_written_where_obsidian_reads_it() {
+        assert_eq!(with_tag("", "ecriture"), "#ecriture");
+        assert_eq!(with_tag("Une idée\n", "ecriture"), "Une idée\n\n#ecriture");
+        assert_eq!(
+            with_tag("Une idée\n\n#mer", "ecriture"),
+            "Une idée\n\n#mer #ecriture"
+        );
+        assert_eq!(
+            with_tag("- [ ] un\n- [x] deux", "ecriture"),
+            "- [ ] un\n- [x] deux #ecriture"
+        );
+        assert_eq!(with_tag("- [ ] ", "ecriture"), "- [ ] #ecriture");
+        assert_eq!(with_tag("Déjà #Écriture", "ecriture"), "Déjà #Écriture");
+        assert_eq!(with_tag("```\ncode", "ecriture"), "#ecriture\n\n```\ncode");
+    }
+
+    #[test]
+    fn a_tag_leaves_without_taking_words_away() {
+        for text in [
+            "",
+            "Une idée",
+            "Une idée\n\n#mer",
+            "- [ ] un\n- [x] deux",
+            "- [ ] ",
+        ] {
+            assert_eq!(without_tag(&with_tag(text, "ecriture"), "ecriture"), text);
+        }
+        assert_eq!(without_tag("#ecriture\n\nUne idée", "ecriture"), "Une idée");
+        assert_eq!(
+            without_tag("Avant\n#ecriture\nAprès", "ecriture"),
+            "Avant\n\nAprès"
+        );
+        assert_eq!(
+            without_tag("Une idée #ecriture #mer", "ecriture"),
+            "Une idée #mer"
+        );
+        assert_eq!(
+            without_tag("L'atelier d' #ecriture commence.", "ecriture"),
+            "L'atelier d' ecriture commence."
+        );
+        assert_eq!(
+            without_tag("#ecriture/roman et `#ecriture`", "ecriture"),
+            "ecriture/roman et `#ecriture`"
+        );
+        assert_eq!(without_tag("#ecritures", "ecriture"), "#ecritures");
+    }
+
+    #[test]
+    fn only_a_name_obsidian_accepts_makes_a_tag() {
+        assert_eq!(valid_tag(" #ecriture ").as_deref(), Some("ecriture"));
+        assert_eq!(valid_tag("mon roman").as_deref(), Some("mon-roman"));
+        assert_eq!(valid_tag("12"), None);
+        assert_eq!(valid_tag("a,b"), None);
+        assert_eq!(valid_tag(""), None);
     }
 
     #[test]

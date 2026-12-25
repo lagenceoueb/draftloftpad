@@ -60,6 +60,7 @@ let syncReport: SyncReport;
 let empty: boolean;
 let ruleFails: boolean;
 let saveFails: boolean;
+let tagBox: { tag: string; name: string } | null;
 let update: AvailableUpdate | null;
 let ruleState: FolderRule["state"];
 
@@ -74,6 +75,7 @@ function answer(command: string, args: unknown): unknown {
             { ...folder, id: "romans", name: "Romans", path: "/r", ruleTags: ["ecriture"] },
           ],
           newNotesToPhone: true,
+          tagBox,
         },
         dataDir: "/d",
         damaged: [],
@@ -112,6 +114,12 @@ function answer(command: string, args: unknown): unknown {
       // eslint-disable-next-line @typescript-eslint/only-throw-error -- le cœur renvoie un objet
       if (ruleFails) throw { code: "folderUnavailable" };
       return null;
+    case "tag_box_checked":
+      return tagBox && current.text.includes("#ecriture");
+    case "check_tag_box":
+      current.text += "\n\n#ecriture";
+      current.revision++;
+      return null;
     case "folder_rules":
       return [{ folder: "romans", name: "Romans", tag: "ecriture", state: ruleState }];
     case "check_update":
@@ -149,6 +157,7 @@ beforeEach(async () => {
   empty = false;
   ruleFails = false;
   saveFails = false;
+  tagBox = { tag: "ecriture", name: "Étincelles" };
   update = null;
   ruleState = "off";
   const page = new DOMParser().parseFromString(readFileSync("ui/index.html", "utf8"), "text/html");
@@ -539,4 +548,34 @@ it("ouvre la page de téléchargement quand l’application ne sait pas installe
     { url: "https://github.com/lagenceoueb/draftloftpad/releases/latest" },
   ]);
   expect(sent("download_update")).toEqual([]);
+});
+
+it("écrit le tag dans la note en cochant la case, sans la déplacer", async () => {
+  const box = document.querySelector<HTMLInputElement>("#tag-box");
+  expect(box?.labels?.[0]?.textContent).toContain("Afficher dans Étincelles (#ecriture)");
+  expect(box?.checked).toBe(false);
+  type("Deux gardiens");
+  box?.click();
+  await vi.waitFor(() => {
+    expect(document.querySelector<HTMLTextAreaElement>("#note-text")?.value).toContain("#ecriture");
+  });
+  expect(sent("check_tag_box")).toEqual([{ id: "a", value: true }]);
+  // La saisie en cours part d'abord.
+  const order = calls.map((call) => call.command);
+  expect(order.indexOf("save_text")).toBeLessThan(order.indexOf("check_tag_box"));
+  expect(document.querySelector<HTMLInputElement>("#tag-box")?.checked).toBe(true);
+  expect(sent("set_folder_rule")).toEqual([]);
+  await expectAccessible();
+});
+
+it("règle le tag et le nom de la case", async () => {
+  click("Réglages");
+  const field = document.querySelector<HTMLInputElement>("#tag-box-tag");
+  expect(field?.value).toBe("ecriture");
+  if (field) field.value = "";
+  await expectAccessible();
+  click("Enregistrer la case");
+  await vi.waitFor(() => {
+    expect(sent("set_tag_box")).toEqual([{ tag: "", name: "Étincelles" }]);
+  });
 });

@@ -799,7 +799,9 @@ dialog form > * + * {
   margin-top: 0.75rem;
 }
 
-dialog section + section {
+dialog section + section,
+dialog section + form,
+dialog form + section {
   border-top: 1px solid var(--line);
   margin-top: 1.5rem;
   padding-top: 1.5rem;

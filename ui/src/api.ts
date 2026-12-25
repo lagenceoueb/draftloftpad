@@ -21,6 +21,14 @@ export type FolderInput = Omit<Folder, "id">;
 export interface Settings {
   folders: Folder[];
   newNotesToPhone: boolean;
+  /** Case montrée dans chaque note : écrit ce tag dans le texte. */
+  tagBox: TagBox | null;
+}
+
+export interface TagBox {
+  tag: string;
+  /** Vue d'Obsidian où ces notes apparaissent, vide s'il n'y en a pas. */
+  name: string;
 }
 
 export interface AppInfo {
@@ -186,6 +194,9 @@ export const api = {
   folderRules: (id: string) => invoke<FolderRule[]>("folder_rules", { id }),
   setFolderRule: (id: string, folder: string, value: boolean) =>
     invoke<null>("set_folder_rule", { id, folder, value }),
+  tagBoxChecked: (id: string) => invoke<boolean | null>("tag_box_checked", { id }),
+  checkTagBox: (id: string, value: boolean) => invoke<null>("check_tag_box", { id, value }),
+  setTagBox: (tag: string, name: string) => invoke<null>("set_tag_box", { tag, name }),
   keepLocal: (id: string) => invoke<null>("keep_local", { id }),
   trash: (id: string) => invoke<null>("trash_note", { id }),
   restore: (id: string) => invoke<null>("restore_note", { id }),
