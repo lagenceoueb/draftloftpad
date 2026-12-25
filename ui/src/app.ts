@@ -6,29 +6,36 @@ import {
   type Filter,
   type NavCount,
   type Note,
+  type NoteColor,
   type SyncReport,
 } from "./api";
-import { ask, button, byId, clickFinished, el, openDialog } from "./dom";
+import { ask, button, byId, clickFinished, dismissibleTips, el, openDialog } from "./dom";
 import { enveloppe, prise } from "./drawings";
 import { Editor } from "./editor";
 import { errorMessage, formatDate, noticeMessage, plural, syncMessage } from "./messages";
 import { renderNavigation } from "./navigation";
+import { openLicences } from "./licences";
 import { renderNoteList } from "./note-list";
 import { openSettings } from "./settings";
 
 const SAVE_DELAY = 800;
 const SYNC_INTERVAL = 60_000;
+const VIEW_KEY = "affichage";
 
 export class App {
   private filter: Filter = { kind: "all" };
   private filterLabel = "Toutes les notes";
   private search = "";
   private currentId: string | null = null;
+  /** En grille, comme dans Quillpad, la note ouverte prend la place des autres. */
+  private grid = localStorage.getItem(VIEW_KEY) !== "liste";
   private info: AppInfo | null = null;
   private knownTags: string[] = [];
   private saveTimer: number | undefined;
   /** Les appels passent un par un : une saisie n'en double pas une autre. */
   private queue: Promise<unknown> = Promise.resolve();
+  /** Dernière note ouverte : le clavier y revient en sortant. */
+  private lastId: string | null = null;
   private readonly editor = new Editor(byId("editor"), this.editorActions());
 
   async start(): Promise<void> {
@@ -60,16 +67,26 @@ export class App {
     const onClick = (id: string, action: () => void) => {
       byId(id).addEventListener("click", action);
     };
+    dismissibleTips(document.body);
     onClick("new-note", () => void this.create(""));
     onClick("new-list", () => void this.create("- [ ] "));
     onClick("sync", () => void this.sync(true));
     onClick("settings", () => {
       this.openSettings();
     });
+    onClick("licences", () => void openLicences());
+    onClick("view", () => {
+      this.grid = !this.grid;
+      localStorage.setItem(VIEW_KEY, this.grid ? "grille" : "liste");
+      this.applyView();
+    });
     const search = byId("search") as HTMLInputElement;
     search.addEventListener("input", () => {
       this.search = search.value;
-      void this.run(() => this.refreshList());
+      void this.run(async () => {
+        await this.leaveNote();
+        await this.refreshList();
+      });
     });
     const shortcuts = new Map([
       ["n", () => void this.create("")],
@@ -139,18 +156,24 @@ export class App {
     const nav = await api.navigation();
     this.knownTags = nav.tags.map(({ name }) => name);
     await clickFinished();
-    byId("navigation").replaceChildren(
+    const menu = byId("navigation");
+    const inMenu = menu.contains(document.activeElement);
+    menu.replaceChildren(
       ...renderNavigation(nav, this.info?.settings.folders ?? [], this.filter, {
         open: (filter, label) => {
           this.filter = filter;
           this.filterLabel = label;
-          void this.run(() => this.refresh());
+          void this.run(async () => {
+            await this.leaveNote();
+            await this.refresh();
+          });
         },
         drop: (id, target) => {
           this.drop(id, target);
         },
       }),
     );
+    if (inMenu) menu.querySelector<HTMLElement>("[aria-current]")?.focus();
     await this.refreshList();
     await this.refreshNote(nav.notebooks);
   }
@@ -159,6 +182,9 @@ export class App {
     const notes = await api.listNotes(this.filter, this.search);
     await clickFinished();
     byId("notes-title").textContent = `${this.filterLabel} (${notes.length})`;
+    // Sans note à atteindre, la zone elle-même prend le focus pour défiler au clavier.
+    if (notes.length === 0) byId("notes").tabIndex = 0;
+    else byId("notes").removeAttribute("tabindex");
     const list = byId("notes-list");
     const active = document.activeElement;
     const focused = active && list.contains(active) ? active.getAttribute("data-note") : null;
@@ -176,17 +202,56 @@ export class App {
         },
       ),
     );
-    if (focused) list.querySelector<HTMLElement>(`[data-note="${CSS.escape(focused)}"]`)?.focus();
+    if (focused) this.card(focused)?.focus();
   }
 
   private async refreshNote(notebooks: NavCount[]): Promise<void> {
-    const note = this.currentId === null ? null : await api.getNote(this.currentId);
+    const id = this.currentId;
+    const note = id === null ? null : await api.getNote(id);
+    const rules = id === null ? [] : await api.folderRules(id);
     await clickFinished();
     this.editor.show(note, {
       folders: this.info?.settings.folders ?? [],
       notebooks: notebooks.map(({ name }) => name),
+      rules,
     });
     document.title = note ? `${note.title || "Sans titre"} | draftLoftPad` : "draftLoftPad";
+    this.applyView();
+  }
+
+  /** Montre la grille ou la note, ou les deux côte à côte en liste. */
+  private applyView(): void {
+    const notes = byId("notes");
+    const editor = byId("editor");
+    const open = this.editor.note !== null;
+    const focusLost = (part: HTMLElement) =>
+      part.contains(document.activeElement) || document.activeElement === document.body;
+    byId("content").dataset.view = this.grid ? "grid" : "list";
+    byId("view").textContent = this.grid ? "Afficher en liste" : "Afficher en grille";
+    const opening = this.grid && open && !notes.hidden && focusLost(notes);
+    const closing = !open && notes.hidden && focusLost(editor);
+    notes.hidden = this.grid && open;
+    editor.hidden = this.grid && !open;
+    if (opening) editor.focus();
+    if (closing) {
+      const card = this.lastId === null ? null : this.card(this.lastId);
+      (card ?? byId("notes-title")).focus();
+    }
+    if (this.currentId !== null) this.lastId = this.currentId;
+  }
+
+  private card(id: string): HTMLElement | null {
+    return byId("notes-list").querySelector<HTMLElement>(`[data-note="${CSS.escape(id)}"]`);
+  }
+
+  /** En grille, changer de vue ou chercher referme la note ouverte. */
+  private async leaveNote(): Promise<void> {
+    if (!this.grid || this.currentId === null) return;
+    await this.flush();
+    this.currentId = null;
+    this.editor.show(null, { folders: [], notebooks: [], rules: [] });
+    this.applyView();
+    document.title = "draftLoftPad";
   }
 
   private open(id: string): void {
@@ -216,12 +281,42 @@ export class App {
   }
 
   private drop(id: string, target: { kind: "notebook" | "folder"; value: string }): void {
+    if (target.kind === "folder") {
+      void this.move(id, target.value);
+      return;
+    }
     void this.run(async () => {
       await this.flush();
-      if (target.kind === "notebook") await api.setNotebook(id, target.value);
-      else await api.attach(id, target.value);
+      await api.setNotebook(id, target.value);
       await this.refresh();
-      this.status(target.kind === "notebook" ? "Note rangée." : "Note rattachée.");
+      this.status("Note rangée.");
+    });
+  }
+
+  /** Une note a un seul fichier : la mettre dans un dossier l'enlève de l'autre. */
+  private async move(id: string, folder: string): Promise<void> {
+    const read: Note[] = [];
+    await this.run(async () => {
+      await this.flush();
+      read.push(await api.getNote(id));
+    });
+    const [note] = read;
+    const placed = note?.links.filter(({ released }) => !released) ?? [];
+    if (!note || placed.some((link) => link.folder === folder)) return;
+    if (placed.some((link) => link.folder === PHONE_FOLDER)) {
+      const answer = await ask(
+        `Déplacer « ${note.title || "Sans titre"} » hors du téléphone ?`,
+        "Son fichier quitte le dossier du téléphone, où Quillpad mettra la note à la corbeille.",
+        [["move", "Déplacer la note"]],
+      );
+      if (answer === null) return;
+    }
+    await this.run(async () => {
+      await api.attach(id, folder);
+      const report = await api.sync();
+      await this.refresh();
+      this.showReport(report);
+      this.status("Note déplacée.");
     });
   }
 
@@ -248,14 +343,16 @@ export class App {
   }
 
   private showReport(report: SyncReport): void {
-    const answer = (action: () => Promise<number>, done: (count: number) => string) => () => {
-      void this.run(async () => {
-        const count = await action();
-        this.showReport({ ...(await api.sync()) });
-        await this.refresh();
-        this.status(done(count));
-      });
-    };
+    const answer =
+      <T>(action: () => Promise<T>, done: (result: T) => string) =>
+      () => {
+        void this.run(async () => {
+          const result = await action();
+          this.showReport({ ...(await api.sync()) });
+          await this.refresh();
+          this.status(done(result));
+        });
+      };
     byId("notices").replaceChildren(
       ...report.suspended.map(({ folder, folderName, titles }) =>
         el(
@@ -292,6 +389,41 @@ export class App {
           ),
         ),
       ),
+      ...report.relocations.map(({ folder, folderName, titles }) =>
+        el(
+          "section",
+          { className: "notice", attrs: { role: "alert" } },
+          el(
+            "p",
+            {},
+            `${plural(titles.length, "note du téléphone suit", "notes du téléphone suivent")} la règle du dossier « ${folderName} ». Si vous acceptez, leur fichier ira dans ce dossier et Quillpad les mettra à la corbeille du téléphone. Les suivantes partiront sans nouvelle question.`,
+          ),
+          el(
+            "details",
+            {},
+            el("summary", {}, "Voir les notes"),
+            el("ul", {}, ...titles.map((title) => el("li", {}, title || "Sans titre"))),
+          ),
+          el(
+            "div",
+            { className: "actions" },
+            button(
+              `Déplacer vers « ${folderName} »`,
+              answer(
+                () => api.answerRelocations(folder, true),
+                () => `Notes déplacées vers « ${folderName} ».`,
+              ),
+            ),
+            button(
+              "Laisser ces notes sur le téléphone",
+              answer(
+                () => api.answerRelocations(folder, false),
+                () => "Notes laissées sur le téléphone.",
+              ),
+            ),
+          ),
+        ),
+      ),
       ...report.notices.map((notice) => el("p", { className: "notice" }, noticeMessage(notice))),
     );
   }
@@ -300,6 +432,12 @@ export class App {
 
   private editorActions() {
     return {
+      back: () => {
+        void this.run(async () => {
+          await this.leaveNote();
+          await this.refresh();
+        });
+      },
       edited: () => {
         window.clearTimeout(this.saveTimer);
         this.saveTimer = window.setTimeout(() => {
@@ -315,11 +453,30 @@ export class App {
       setTags: (tags: string[]) => {
         this.onNote((note) => api.setTags(note.id, tags), "Tags enregistrés.");
       },
+      setFolderRule: (folder: string, on: boolean) => {
+        this.onNote(
+          async (note) => {
+            try {
+              await api.setFolderRule(note.id, folder, on);
+            } catch (error) {
+              // La case revient à ce que dit la note.
+              this.editor.invalidateRules();
+              await this.refresh();
+              throw error;
+            }
+            this.showReport(await api.sync());
+          },
+          on ? "Tag ajouté." : "Tag retiré.",
+        );
+      },
       setNotebook: (notebook: string | null) => {
         this.onNote(
           (note) => api.setNotebook(note.id, notebook),
           notebook ? `Note rangée dans « ${notebook} ».` : "Note sortie du carnet.",
         );
+      },
+      setColor: (color: NoteColor) => {
+        this.onNote((note) => api.setColor(note.id, color), "Couleur enregistrée.");
       },
       togglePinned: () => {
         this.onNote((note) => api.setPinned(note.id, !note.pinned));
@@ -356,22 +513,7 @@ export class App {
         this.onNote((note) => api.setLinkDirection(note.id, folder, direction));
       },
       attach: (folder: string) => {
-        this.onNote(async (note) => {
-          await api.attach(note.id, folder);
-          this.showReport(await api.sync());
-        }, "Note rattachée.");
-      },
-      detach: (folder: string) => {
-        this.onNote(
-          (note) => api.detach(note.id, folder),
-          "Note détachée. Le fichier est resté en place.",
-        );
-      },
-      moveFromPhone: (folder: string) => {
-        this.onNote(
-          (note) => api.moveFromPhone(note.id, folder),
-          "Note déplacée. Quillpad la mettra à la corbeille du téléphone.",
-        );
+        if (this.currentId !== null) void this.move(this.currentId, folder);
       },
       keepLocal: () => {
         void this.keepLocal();

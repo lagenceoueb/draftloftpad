@@ -1,7 +1,7 @@
 //! Moteur de synchronisation.
 //!
-//! Chaque note est au centre d'une étoile : l'application au milieu, un
-//! fichier par dossier autour. Pour chaque fichier, l'application garde
+//! Une note a un seul fichier, dans un seul dossier : celui du téléphone, ou
+//! celui qu'une règle ou l'utilisateur lui donne. L'application garde
 //! l'empreinte du dernier texte commun (`base`). Comparer la note et le
 //! fichier à cette base dit qui a changé :
 //!
@@ -11,7 +11,7 @@
 //! - fichier absent : déplacement si on le retrouve, sinon effacement,
 //!   après un délai et sous réserve qu'il ne soit pas massif.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use serde::Serialize;
@@ -19,7 +19,9 @@ use serde::Serialize;
 use crate::error::{Error, Result};
 use crate::fsio::{self, Scan};
 use crate::library::Library;
-use crate::model::{Conflict, Folder, Link, Millis, Note, NoteId, PHONE_FOLDER, Placement};
+use crate::model::{
+    AppliedRule, Conflict, Departure, Folder, Link, Millis, Note, NoteId, PHONE_FOLDER, Placement,
+};
 use crate::names;
 use crate::shared::{SharedNote, SharedStore};
 use crate::text;
@@ -32,6 +34,9 @@ const DELETION_GRACE: Millis = 2 * 60 * 1000;
 const NEW_NOTE_PAUSE: Millis = 30 * 1000;
 /// Part de lignes communes qui fait reconnaître un fichier renommé et modifié.
 const RENAME_SIMILARITY: usize = 60;
+/// Durée pendant laquelle un fichier revenu là où la note se trouvait est
+/// reconnu comme le sien. Au-delà, le même nom désigne une autre note.
+const RETURN_WINDOW: Millis = 30 * 24 * 60 * 60 * 1000;
 
 /// Événement à signaler à l'utilisateur.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -79,6 +84,18 @@ pub struct SuspendedDeletion {
     pub titles: Vec<String>,
 }
 
+/// Notes qu'une règle va sortir du téléphone, en attente d'accord.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Relocation {
+    /// Identifiant du dossier d'arrivée.
+    pub folder: String,
+    /// Nom du dossier d'arrivée.
+    pub folder_name: String,
+    /// Titres des notes concernées.
+    pub titles: Vec<String>,
+}
+
 /// Bilan d'une synchronisation.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -95,6 +112,8 @@ pub struct SyncReport {
     pub conflicts: usize,
     /// Effacements suspendus.
     pub suspended: Vec<SuspendedDeletion>,
+    /// Départs du téléphone à confirmer.
+    pub relocations: Vec<Relocation>,
     /// Événements à signaler.
     pub notices: Vec<Notice>,
 }
@@ -126,10 +145,11 @@ impl Library {
         self.apply_trash(&scans, now, &mut report)?;
         self.follow_moves(&scans, now)?;
         self.discover_shared(&shared, &scans, &mut report)?;
+        self.rejoin_returned_files(&scans, now)?;
         self.discover_phone_files(&scans, now, &mut report)?;
         self.receive(now, &scans, &mut report)?;
         self.apply_deletions(&scans, now, &mut report)?;
-        self.attach_automatically(&scans, now)?;
+        self.place(&scans, now, &mut report)?;
         self.send(&scans, &mut report);
         if let Some(store) = store {
             self.publish_shared(&store, &shared)?;
@@ -203,9 +223,16 @@ impl Library {
 
     /// Lit le fichier d'un lien, ou `None` s'il n'existe pas.
     pub(crate) fn read_body(&self, note: &Note, link: &Link) -> Result<Option<Body>> {
+        let is_phone = link.at.folder == PHONE_FOLDER;
+        let root = self.resolve(&self.folder(&link.at.folder)?.path);
+        let direct = root.join(&link.at.path);
+        if direct.is_file() {
+            return read_file(&direct, is_phone, &note.text);
+        }
+        // Certains systèmes écrivent les accents autrement.
         let files = self.scan_folder(&link.at.folder)?;
         match files.get(&link.at.path) {
-            Some(path) => read_file(path, link.at.folder == PHONE_FOLDER, &note.text),
+            Some(path) => read_file(path, is_phone, &note.text),
             None => Ok(None),
         }
     }
@@ -364,7 +391,10 @@ impl Library {
                 let gone = scans
                     .get(&link.at.folder)
                     .is_some_and(|files| !files.contains_key(&link.at.path));
-                !(link.released && gone)
+                // Un fichier revenu puis reparti d'un dossier que la note a
+                // quitté n'est pas un effacement.
+                let left = before.departure(&link.at).is_some();
+                !((link.released || left) && gone)
             });
             if note.sync_enabled {
                 for index in (0..note.links.len()).rev() {
@@ -384,7 +414,21 @@ impl Library {
                         empty => empty.insert(self.orphans(scans)),
                     };
                     if let Some(found) = take_moved(orphans, link, &note.text) {
+                        let folder = found.folder.clone();
+                        let crossed = folder != link.at.folder;
                         relocate(&mut note, index, found);
+                        if crossed {
+                            // Rangée à la main : les règles ne la reprennent pas.
+                            note.ruled_by = None;
+                            note.departures.retain(|known| known.at.folder != folder);
+                            note.detached_from = self
+                                .settings
+                                .folders
+                                .iter()
+                                .filter(|f| f.id != folder && matching_rule(&note, f).is_some())
+                                .map(|f| f.id.clone())
+                                .collect();
+                        }
                     } else {
                         note.links[index].missing_since.get_or_insert(now);
                     }
@@ -538,7 +582,8 @@ impl Library {
             let placements = std::mem::take(&mut note.remote_placements);
             for at in placements {
                 let free = !note.links.iter().any(|l| l.at.folder == at.folder);
-                if free && is_available(&at) {
+                // `rejoin_returned_files` compare d'abord ces fichiers-là.
+                if free && note.departure(&at).is_none() && is_available(&at) {
                     note.links.push(Link::new(&at.folder, at.path));
                     linked = true;
                 } else {
@@ -612,6 +657,67 @@ impl Library {
             self.storage.save_note(&note)?;
             self.notes.insert(id.clone(), note);
             self.storage.delete_note(&old)?;
+        }
+        Ok(())
+    }
+
+    /// Reconnaît un fichier recréé là où la note se trouvait avant : le
+    /// téléphone a pu la modifier avant d'apprendre son départ. Son texte est
+    /// alors repris comme un changement, et [`Self::place`] réunit les deux.
+    fn rejoin_returned_files(&mut self, scans: &Scans, now: Millis) -> Result<()> {
+        let claimed = self.claimed();
+        let ids: Vec<NoteId> = self.notes.keys().cloned().collect();
+        for id in ids {
+            let Some(mut note) = self
+                .notes
+                .get(&id)
+                .filter(|n| n.is_live() && n.sync_enabled && !n.departures.is_empty())
+                .cloned()
+            else {
+                continue;
+            };
+            let before = note.clone();
+            for left in &before.departures {
+                let Some(path) = scans
+                    .get(&left.at.folder)
+                    .and_then(|files| files.get(&left.at.path))
+                else {
+                    continue;
+                };
+                if let Some(link) = note.links.iter_mut().find(|link| link.at == left.at) {
+                    link.released = false;
+                    continue;
+                }
+                let is_phone = left.at.folder == PHONE_FOLDER;
+                if claimed.contains(&left.at) || now - left.since > RETURN_WINDOW {
+                    continue;
+                }
+                let Ok(Some(body)) = read_file(path, is_phone, &note.text) else {
+                    continue;
+                };
+                let extended = !note.text.trim().is_empty() && body.text.contains(note.text.trim());
+                let same = body.text == note.text
+                    || extended
+                    || left.base.as_ref() == Some(&text::fingerprint(&body.text))
+                    || text::similarity(&note.text, &body.text) >= RENAME_SIMILARITY;
+                // Sur le téléphone, un texte sans rapport passe par un conflit :
+                // l'utilisateur dit s'il s'agit d'une autre note.
+                if same || is_phone {
+                    let mut link = Link::new(&left.at.folder, left.at.path.clone());
+                    link.base = if extended {
+                        // Le texte actuel y est en entier : rien à trancher.
+                        Some(text::fingerprint(&note.text))
+                    } else {
+                        left.base.clone().filter(|_| same)
+                    };
+                    note.links.push(link);
+                    note.remote_placements.retain(|at| at != &left.at);
+                }
+            }
+            if note != before {
+                self.storage.save_note(&note)?;
+                self.notes.insert(id, note);
+            }
         }
         Ok(())
     }
@@ -734,56 +840,285 @@ impl Library {
         Ok(())
     }
 
-    /// Envoie les nouvelles notes au téléphone et applique les règles.
-    ///
-    /// Une note créée ici et visée par une règle va dans le dossier de la
-    /// règle seulement. Une note venue du téléphone y garde son original.
-    fn attach_automatically(&mut self, scans: &Scans, now: Millis) -> Result<()> {
-        let mut wanted: BTreeSet<(NoteId, String)> = BTreeSet::new();
-        for note in self.notes.values() {
-            if !note.is_live() || !note.sync_enabled || note.local_only || note.conflict.is_some() {
+    /// Met chaque note à sa place : un seul fichier, dans un seul dossier.
+    fn place(&mut self, scans: &Scans, now: Millis, report: &mut SyncReport) -> Result<()> {
+        let ids: Vec<NoteId> = self.notes.keys().cloned().collect();
+        for id in ids {
+            let Some(note) = self.notes.get(&id) else {
+                continue;
+            };
+            let Some((folder, rule)) = self.destination(note, now) else {
+                continue;
+            };
+            let settled = note
+                .links
+                .iter()
+                .all(|link| link.released || link.at.folder == folder);
+            if settled && note.link(&folder).is_some() {
+                if note.ruled_by != rule {
+                    self.update_meta(&id, now, |note| note.ruled_by = rule)?;
+                }
                 continue;
             }
-            let is_new = note.phone_pending && note.links.is_empty();
-            // Le titre donne le nom du fichier, et le tag peut être en cours
-            // de saisie : on attend une pause.
-            let ready = !note.title.is_empty() && now - note.modified_at >= NEW_NOTE_PAUSE;
-            // Même absent du disque, le dossier d'une règle reste la destination.
-            let ruled = is_new
-                && self.settings.folders.iter().any(|folder| {
-                    !folder.is_phone()
-                        && folder.direction.writes()
-                        && !note.detached_from.contains(&folder.id)
-                        && matches_rules(note, folder)
+            // Dossier absent, ou fichier introuvable pour l'instant : on attend.
+            let reachable = scans.contains_key(&folder)
+                && note.links.iter().filter(|link| !link.released).all(|link| {
+                    scans.contains_key(&link.at.folder) && link.missing_since.is_none()
                 });
-            for folder in &self.settings.folders {
-                let known = note.link(&folder.id).is_some()
-                    || note
-                        .remote_placements
-                        .iter()
-                        .any(|at| at.folder == folder.id)
-                    || note.detached_from.contains(&folder.id);
-                if known || !folder.direction.writes() || !scans.contains_key(&folder.id) {
-                    continue;
-                }
-                let due = if folder.is_phone() {
-                    note.phone_pending && ready && !ruled
-                } else {
-                    (ready || !is_new) && matches_rules(note, folder)
-                };
-                if due {
-                    wanted.insert((note.id.clone(), folder.id.clone()));
+            if !reachable || self.needs_approval(note, &folder) {
+                continue;
+            }
+            match self.move_file(&id, &folder, rule, now) {
+                Ok(()) => report.sent += 1,
+                // Changé pendant la synchronisation : la prochaine tranchera.
+                // Un dossier que l'application ne fait que lire garde le sien.
+                Err(Error::FileChanged | Error::FolderUnavailable | Error::FolderReceiveOnly) => {}
+                Err(e) => {
+                    let title = self.notes.get(&id).map_or("", |note| note.title.as_str());
+                    report.notices.push(write_failed(title, &e));
                 }
             }
         }
-        for (id, folder) in wanted {
-            self.attach(&id, &folder, now)?;
-            if let Some(note) = self.notes.get_mut(&id) {
-                note.phone_pending = false;
-            }
-            self.save(&id)?;
-        }
+        report.relocations = self.pending_relocations(now);
         Ok(())
+    }
+
+    /// Dossier où la note doit se trouver, et la règle qui l'y envoie.
+    /// `None` si rien ne demande de la déplacer.
+    fn destination(&self, note: &Note, now: Millis) -> Option<(String, Option<AppliedRule>)> {
+        // Un fichier que seul un autre ordinateur voit : à lui de le déplacer.
+        let elsewhere = note
+            .remote_placements
+            .iter()
+            .any(|at| note.departure(at).is_none());
+        if !note.is_live()
+            || !note.sync_enabled
+            || note.local_only
+            || note.conflict.is_some()
+            || elsewhere
+        {
+            return None;
+        }
+        let links: Vec<&Link> = note.links.iter().filter(|link| !link.released).collect();
+        // Un tag peut être en cours de saisie, et le titre d'une nouvelle note
+        // donne le nom du fichier : on attend une pause.
+        let paused = now - note.modified_at >= NEW_NOTE_PAUSE;
+        if links.is_empty() && (note.title.is_empty() || !paused) {
+            return None;
+        }
+
+        let current = note.ruled_by.as_ref();
+        if let Some(rule) = current
+            && note.link(&rule.folder).is_some()
+            && still_applies(note, rule)
+        {
+            return Some((rule.folder.clone(), Some(rule.clone())));
+        }
+        let rule = self
+            .settings
+            .folders
+            .iter()
+            .filter(|folder| !note.detached_from.contains(&folder.id))
+            .find_map(|folder| matching_rule(note, folder));
+        if let Some(rule) = rule {
+            let wait = rule.typed && !paused && note.link(&rule.folder).is_none();
+            return (!wait).then(|| (rule.folder.clone(), Some(rule)));
+        }
+        if let Some(old) = current.filter(|rule| !still_applies(note, rule)) {
+            // Tag retiré : la note revient sur le téléphone.
+            return (paused || !old.typed).then(|| (PHONE_FOLDER.to_owned(), None));
+        }
+        if links.is_empty() {
+            let phone = note.phone_pending && !note.detached_from.iter().any(|f| f == PHONE_FOLDER);
+            return phone.then(|| (PHONE_FOLDER.to_owned(), None));
+        }
+        if links.len() == 1 {
+            return None;
+        }
+        // Deux copies à réunir. Celle d'un dossier quitté ne compte pas.
+        let homes = || {
+            links
+                .iter()
+                .filter(|link| note.departure(&link.at).is_none())
+        };
+        homes()
+            .find(|link| link.at.folder == PHONE_FOLDER)
+            .or_else(|| homes().next())
+            .map(|link| (link.at.folder.clone(), None))
+    }
+
+    /// La règle sortirait-elle la note du téléphone sans accord préalable ?
+    fn needs_approval(&self, note: &Note, folder: &str) -> bool {
+        folder != PHONE_FOLDER
+            && note
+                .link(PHONE_FOLDER)
+                .is_some_and(|link| note.departure(&link.at).is_none())
+            && self.folder(folder).is_ok_and(|f| !f.rules_approved)
+    }
+
+    fn awaiting_approval(&self, folder: &str, now: Millis) -> Vec<NoteId> {
+        self.notes
+            .values()
+            .filter(|note| self.needs_approval(note, folder))
+            .filter(|note| {
+                self.destination(note, now)
+                    .is_some_and(|(target, rule)| target == folder && rule.is_some())
+            })
+            .map(|note| note.id.clone())
+            .collect()
+    }
+
+    /// Notes qu'une règle sortirait du téléphone, en attente d'accord.
+    fn pending_relocations(&self, now: Millis) -> Vec<Relocation> {
+        self.settings
+            .folders
+            .iter()
+            .filter(|folder| !folder.is_phone() && !folder.rules_approved)
+            .filter_map(|folder| {
+                let ids = self.awaiting_approval(&folder.id, now);
+                (!ids.is_empty()).then(|| Relocation {
+                    folder: folder.id.clone(),
+                    folder_name: folder.name.clone(),
+                    titles: ids
+                        .iter()
+                        .filter_map(|id| self.notes.get(id))
+                        .map(|note| note.title.clone())
+                        .collect(),
+                })
+            })
+            .collect()
+    }
+
+    /// Répond à [`SyncReport::relocations`]. Avec `accept`, les notes
+    /// partiront à la synchronisation suivante. Sinon, elles restent sur le
+    /// téléphone malgré leur tag. La question ne revient plus pour ce dossier.
+    pub fn answer_relocations(&mut self, folder: &str, accept: bool, now: Millis) -> Result<()> {
+        if !accept {
+            for id in self.awaiting_approval(folder, now) {
+                self.update_meta(&id, now, |note| note.detached_from.push(folder.to_owned()))?;
+            }
+        }
+        for known in &mut self.settings.folders {
+            known.rules_approved |= known.id == folder;
+        }
+        self.storage.save_settings(&self.settings)
+    }
+
+    /// Écrit la note dans `folder`, relit le fichier, puis supprime les autres.
+    ///
+    /// Un fichier que la note n'a pas repris arrête tout : rien n'est supprimé.
+    pub(crate) fn move_file(
+        &mut self,
+        id: &str,
+        folder: &str,
+        rule: Option<AppliedRule>,
+        now: Millis,
+    ) -> Result<()> {
+        if !self.folder(folder)?.direction.writes() {
+            return Err(Error::FolderReceiveOnly);
+        }
+        let before = self.note(id)?.clone();
+        if !before.is_live() {
+            return Err(Error::NoteNotFound);
+        }
+        if before.conflict.is_some() {
+            return Err(Error::ConflictPending);
+        }
+        let ours = text::fingerprint(&before.text);
+        let old: Vec<Link> = before
+            .links
+            .iter()
+            .filter(|link| !link.released && link.at.folder != folder)
+            .cloned()
+            .collect();
+        let mut header = None;
+        for link in &old {
+            if !self.direction(id, &link.at.folder)?.writes() {
+                return Err(Error::FolderReceiveOnly);
+            }
+            if let Some(body) = self.read_known(&before, link)? {
+                header = header.or(body.header.map(|text| (text, link.written_tags.clone())));
+            }
+        }
+
+        if before.link(folder).is_none() {
+            self.add_link(id, folder)?;
+            // L'en-tête d'Obsidian suit la note, sauf vers le téléphone, qui
+            // l'afficherait dans le texte.
+            if folder != PHONE_FOLDER
+                && let Some((text, tags)) = &header
+                && let Some(link) = self.notes.get_mut(id).and_then(|n| n.link_mut(folder))
+            {
+                link.frontmatter = Some(text.clone());
+                link.written_tags.clone_from(tags);
+            }
+        }
+        let note = self.note(id)?.clone();
+        let target = note.link(folder).ok_or(Error::FolderNotFound)?;
+        let written = match self.push_file(&note, target, None) {
+            Ok(updated) => updated.unwrap_or_else(|| target.clone()),
+            Err(e) => {
+                self.notes.insert(id.to_owned(), before);
+                return Err(e);
+            }
+        };
+        if let Some(link) = self.notes.get_mut(id).and_then(|n| n.link_mut(folder)) {
+            *link = written.clone();
+        }
+        // Les deux liens sont gardés jusqu'au bout : après une coupure, la
+        // synchronisation suivante termine le déplacement.
+        self.save(id)?;
+        let copy = self.read_body(&note, &written)?;
+        if copy.is_none_or(|body| text::fingerprint(&body.text) != ours) {
+            return Err(Error::FileChanged);
+        }
+
+        for link in &old {
+            // Relu juste avant de supprimer : il a pu changer depuis.
+            let Some(body) = self.read_known(&note, link)? else {
+                continue;
+            };
+            if let Some(header) = &body.header
+                && written.frontmatter.as_ref() != Some(header)
+            {
+                let whole = format!("{header}{}", body.text);
+                self.storage.push_history(id, &whole, now)?;
+            }
+            fsio::remove(&body.path)?;
+        }
+        self.update_meta(id, now, |note| {
+            let left = old
+                .into_iter()
+                .map(|link| (link.at, link.base))
+                .chain(note.remote_placements.drain(..).map(|at| (at, None)));
+            for (at, base) in left {
+                note.departures.retain(|known| known.at.folder != at.folder);
+                note.departures.push(Departure {
+                    at,
+                    base,
+                    since: now,
+                });
+            }
+            note.departures.retain(|known| known.at.folder != folder);
+            note.links
+                .retain(|link| link.released || link.at.folder == folder);
+            note.detached_from.retain(|other| other != folder);
+            note.ruled_by = rule;
+            note.phone_pending = false;
+            note.local_only = false;
+        })
+    }
+
+    /// Lit un fichier et vérifie que la note connaît son texte.
+    fn read_known(&self, note: &Note, link: &Link) -> Result<Option<Body>> {
+        let body = self.read_body(note, link)?;
+        if let Some(body) = &body {
+            let theirs = text::fingerprint(&body.text);
+            if body.text != note.text && link.base.as_ref() != Some(&theirs) {
+                return Err(Error::FileChanged);
+            }
+        }
+        Ok(body)
     }
 
     /// Écrit dans les fichiers les changements faits dans l'application.
@@ -1060,22 +1395,44 @@ fn is_massive(absent: usize, linked: usize) -> bool {
     (absent >= 2 && absent >= linked) || (absent >= 3 && absent * 4 >= linked)
 }
 
-fn matches_rules(note: &Note, folder: &Folder) -> bool {
-    // Comme dans Obsidian, la règle `roman` accepte aussi `roman/chapitre-1`.
-    let accepts = |rule: &str, tag: &str| {
-        let (rule, tag) = (text::fold(rule), text::fold(tag));
-        tag.strip_prefix(&rule)
-            .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+/// Règle du dossier que la note suit, s'il y en a une.
+pub(crate) fn matching_rule(note: &Note, folder: &Folder) -> Option<AppliedRule> {
+    if folder.is_phone() || !folder.direction.writes() {
+        return None;
+    }
+    let tags = note.all_tags();
+    let applied = |label: &String, notebook| AppliedRule {
+        folder: folder.id.clone(),
+        label: label.clone(),
+        notebook,
+        typed: !notebook && !note.tags.iter().any(|tag| text::follows(label, tag)),
     };
-    note.all_tags()
+    let by_tag = folder
+        .rule_tags
         .iter()
-        .any(|tag| folder.rule_tags.iter().any(|rule| accepts(rule, tag)))
-        || note.notebook.as_ref().is_some_and(|notebook| {
-            folder
-                .rule_notebooks
-                .iter()
-                .any(|rule| text::same_label(rule, notebook))
-        })
+        .find(|rule| tags.iter().any(|tag| text::follows(rule, tag)))
+        .map(|rule| applied(rule, false));
+    by_tag.or_else(|| {
+        let notebook = note.notebook.as_ref()?;
+        folder
+            .rule_notebooks
+            .iter()
+            .find(|rule| text::same_label(rule, notebook))
+            .map(|rule| applied(rule, true))
+    })
+}
+
+/// La note porte-t-elle encore le tag ou le carnet qui l'a rangée ?
+fn still_applies(note: &Note, rule: &AppliedRule) -> bool {
+    if rule.notebook {
+        note.notebook
+            .as_ref()
+            .is_some_and(|notebook| text::same_label(&rule.label, notebook))
+    } else {
+        note.all_tags()
+            .iter()
+            .any(|tag| text::follows(&rule.label, tag))
+    }
 }
 
 fn write_failed(title: &str, error: &Error) -> Notice {

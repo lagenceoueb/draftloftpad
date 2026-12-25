@@ -22,3 +22,11 @@ export function parseTasks(text: string): Task[] | null {
 export function formatTasks(tasks: readonly Task[]): string {
   return tasks.map((task) => `- [${task.done ? "x" : " "}] ${task.text.trim()}`).join("\n");
 }
+
+/** Tâches d'un extrait, dont les lignes peuvent être réunies en une seule. */
+export function excerptTasks(excerpt: string): Task[] {
+  return excerpt
+    .split(/(?:^|\s)[-+*]\s*(?=\[[ xX]\])/)
+    .map((part) => ({ text: part.slice(3).trim(), done: /^\[[xX]/.test(part) }))
+    .filter(({ text }) => text !== "");
+}

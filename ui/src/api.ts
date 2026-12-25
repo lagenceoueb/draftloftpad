@@ -43,6 +43,21 @@ export interface Link extends Placement {
   released: boolean;
 }
 
+/** Couleurs de Quillpad 1.5.17. */
+export type NoteColor =
+  | "default"
+  | "red"
+  | "orange"
+  | "yellow"
+  | "green"
+  | "teal"
+  | "cyan"
+  | "blue"
+  | "purple"
+  | "pink"
+  | "brown"
+  | "gray";
+
 export interface Note {
   id: string;
   title: string;
@@ -50,6 +65,7 @@ export interface Note {
   revision: number;
   tags: string[];
   notebook: string | null;
+  color: NoteColor;
   pinned: boolean;
   archived: boolean;
   modifiedAt: number;
@@ -71,6 +87,7 @@ export interface NoteSummary {
   excerpt: string;
   tags: string[];
   notebook: string | null;
+  color: NoteColor;
   pinned: boolean;
   modifiedAt: number;
   tasks: [done: number, total: number] | null;
@@ -108,6 +125,15 @@ export type Notice =
   | { kind: "keptAfterDeletion"; title: string; folder: string }
   | { kind: "writeFailed"; title: string; message: string };
 
+/** Règle d'un dossier, vue depuis une note. */
+export interface FolderRule {
+  folder: string;
+  name: string;
+  tag: string;
+  /** Tag absent, dans le champ « Tags », ou écrit dans le texte. */
+  state: "off" | "field" | "text";
+}
+
 export interface SyncReport {
   created: number;
   received: number;
@@ -115,6 +141,8 @@ export interface SyncReport {
   trashed: number;
   conflicts: number;
   suspended: { folder: string; folderName: string; titles: string[] }[];
+  /** Notes qu'une règle sortirait du téléphone, en attente d'accord. */
+  relocations: { folder: string; folderName: string; titles: string[] }[];
   notices: Notice[];
 }
 
@@ -140,14 +168,16 @@ export const api = {
   setTags: (id: string, tags: string[]) => invoke<null>("set_tags", { id, tags }),
   setNotebook: (id: string, notebook: string | null) =>
     invoke<null>("set_notebook", { id, notebook }),
+  setColor: (id: string, color: NoteColor) => invoke<null>("set_color", { id, color }),
   setPinned: (id: string, value: boolean) => invoke<null>("set_pinned", { id, value }),
   setArchived: (id: string, value: boolean) => invoke<null>("set_archived", { id, value }),
   setSyncEnabled: (id: string, value: boolean) => invoke<null>("set_sync_enabled", { id, value }),
   setLinkDirection: (id: string, folder: string, direction: Direction | null) =>
     invoke<null>("set_link_direction", { id, folder, direction }),
   attach: (id: string, folder: string) => invoke<null>("attach", { id, folder }),
-  detach: (id: string, folder: string) => invoke<null>("detach", { id, folder }),
-  moveFromPhone: (id: string, folder: string) => invoke<null>("move_from_phone", { id, folder }),
+  folderRules: (id: string) => invoke<FolderRule[]>("folder_rules", { id }),
+  setFolderRule: (id: string, folder: string, value: boolean) =>
+    invoke<null>("set_folder_rule", { id, folder, value }),
   keepLocal: (id: string) => invoke<null>("keep_local", { id }),
   trash: (id: string) => invoke<null>("trash_note", { id }),
   restore: (id: string) => invoke<null>("restore_note", { id }),
@@ -160,6 +190,8 @@ export const api = {
   sync: () => invoke<SyncReport>("sync"),
   confirmDeletions: (folder: string) => invoke<number>("confirm_deletions", { folder }),
   rejectDeletions: (folder: string) => invoke<number>("reject_deletions", { folder }),
+  answerRelocations: (folder: string, accept: boolean) =>
+    invoke<null>("answer_relocations", { folder, accept }),
   setPhoneFolder: (path: string, direction: Direction) =>
     invoke<null>("set_phone_folder", { path, direction }),
   setFolder: (input: FolderInput) => invoke<string>("set_folder", { input }),

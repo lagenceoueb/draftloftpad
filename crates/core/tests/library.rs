@@ -9,7 +9,7 @@ use std::io::Write as _;
 use std::path::PathBuf;
 
 use common::{Computer, files, write};
-use draftloftpad_core::{Error, Filter};
+use draftloftpad_core::{Error, Filter, NoteColor};
 use zip::ZipWriter;
 use zip::write::SimpleFileOptions;
 
@@ -17,13 +17,13 @@ const BACKUP: &str = r#"{
   "version": 3,
   "notes": [
     {"id": 1, "title": "Étincelle", "content": "Une idée", "notebookId": 7,
-     "isPinned": true, "creationDate": 1700000000, "modifiedDate": 1700000100,
+     "isPinned": true, "color": "Teal", "creationDate": 1700000000, "modifiedDate": 1700000100,
      "tags": [{"name": "roman", "id": 4}], "champInconnu": 1},
     {"id": 2, "title": "Courses", "isList": true, "taskList": [
       {"id": 0, "content": "Papier", "isDone": true},
       {"id": 1, "content": "Encre", "isDone": false}]},
     {"id": 3, "title": "Jetée", "content": "x", "isDeleted": true},
-    {"id": 5, "title": "Photo", "content": "y",
+    {"id": 5, "title": "Photo", "content": "y", "color": "Inconnue",
      "attachments": [{"path": "a.jpg"}], "isArchived": true}
   ],
   "notebooks": [{"name": "Nouvelles", "id": 7}],
@@ -55,6 +55,11 @@ fn a_backup_brings_notebooks_tags_and_tasks() {
     assert_eq!(notes[0].title, "Étincelle");
     assert_eq!(notes[0].tags, ["roman"]);
     assert!(notes[0].pinned);
+    assert_eq!(notes[0].color, NoteColor::Teal);
+    assert_eq!(
+        serde_json::to_value(notes[0].color).unwrap(),
+        serde_json::json!("teal")
+    );
     assert_eq!(notes[0].modified_at, 1_700_000_100_000);
     let tasks = pc.library.list(&Filter::Tag("maison".into()), "");
     assert_eq!(tasks[0].tasks, Some((1, 2)));
