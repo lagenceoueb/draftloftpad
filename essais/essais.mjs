@@ -362,7 +362,9 @@ await scenario("locale", async (root, phone) => {
   await shot("garder-ici");
   await click(btn("Supprimer le fichier", "//dialog"));
   await wait("fichier supprimé", () => read(phone, "Brouillon.md") === null);
-  check("Garder ici : fichier supprimé, note présente", (await list())[0]?.includes("seulement ici") === true, (await list()).join());
+  // Le fichier part avant que la liste soit redessinée.
+  const kept = await wait("liste à jour", async () => (await list())[0]?.includes("seulement ici") && list());
+  check("Garder ici : fichier supprimé, note présente", true, kept.join());
   await append("\nDeuxième ligne");
   await sync();
   await sleep(31_000);
