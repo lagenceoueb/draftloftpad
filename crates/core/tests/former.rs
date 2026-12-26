@@ -10,6 +10,10 @@ use quillnotepad_core::{AppDirs, Error, adopt_former_dirs};
 use tempfile::TempDir;
 
 fn adopt(root: &Path) -> Result<(), Error> {
+    adopt_into(root, "local/nouveau")
+}
+
+fn adopt_into(root: &Path, web: &str) -> Result<(), Error> {
     adopt_former_dirs(
         AppDirs {
             data: &root.join("roaming/ancien"),
@@ -17,7 +21,7 @@ fn adopt(root: &Path) -> Result<(), Error> {
         },
         AppDirs {
             data: &root.join("roaming/nouveau"),
-            web: &root.join("local/nouveau"),
+            web: &root.join(web),
         },
     )
 }
@@ -61,9 +65,11 @@ fn a_blocked_folder_leaves_the_notes_where_they_are() {
     let root = TempDir::new().unwrap();
     write(root.path(), "roaming/ancien/settings.json", "réglages");
     write(root.path(), "local/ancien/theme", "sombre");
-    // Un fichier à la place du nouveau dossier fait échouer le renommage.
-    write(root.path(), "local/nouveau", "");
-    assert!(matches!(adopt(root.path()), Err(Error::FormerData { .. })));
+    // Le dossier parent manque : le système refuse le renommage.
+    assert!(matches!(
+        adopt_into(root.path(), "absent/nouveau"),
+        Err(Error::FormerData { .. })
+    ));
     assert_eq!(
         read(root.path(), "roaming/ancien/settings.json"),
         "réglages"
@@ -71,7 +77,6 @@ fn a_blocked_folder_leaves_the_notes_where_they_are() {
     assert!(!root.path().join("roaming/nouveau").exists());
 
     // L'essai suivant reprend tout, malgré le dossier laissé par la fenêtre.
-    fs::remove_file(root.path().join("local/nouveau")).unwrap();
     write(root.path(), "local/nouveau/cache", "");
     adopt(root.path()).unwrap();
     assert_eq!(read(root.path(), "local/nouveau/theme"), "sombre");
