@@ -12,7 +12,7 @@ import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { argv } from "node:process";
 
-const RELEASES = "https://github.com/lagenceoueb/draftloftpad/releases/download";
+const RELEASES = "https://github.com/lagenceoueb/quillnotepad/releases/download";
 
 /** Fin du nom de chaque paquet, et systèmes qu'il met à jour. */
 const PACKAGES = [

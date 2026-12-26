@@ -4,7 +4,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use draftloftpad_core::{Direction, FolderInput, Library, Millis, NoteId, SyncReport};
+use quillnotepad_core::{Direction, FolderInput, Library, Millis, NoteId, SyncReport};
 use tempfile::TempDir;
 
 /// Au-delà du délai d'effacement et de la pause d'écriture.
@@ -98,7 +98,7 @@ impl Computer {
     }
 
     pub fn only_note(&self) -> NoteId {
-        let notes = self.library.list(&draftloftpad_core::Filter::All, "");
+        let notes = self.library.list(&quillnotepad_core::Filter::All, "");
         assert_eq!(notes.len(), 1, "{notes:?}");
         notes[0].id.clone()
     }

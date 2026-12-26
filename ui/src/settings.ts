@@ -321,11 +321,11 @@ export function openSettings(initial: AppInfo, actions: SettingsActions): void {
         "section",
         {},
         el("h3", {}, "À propos"),
-        el("p", {}, `draftLoftPad ${info.version}, logiciel libre sous licence GPL v3.`),
+        el("p", {}, `QuillNotePad ${info.version}, logiciel libre sous licence GPL v3.`),
         el(
           "p",
           {},
-          "Inspiré de Quillpad et compatible avec lui. Projet indépendant, sans lien avec ses auteurs.",
+          "Son nom rend hommage à Quillnote, l’application Android de Michael Soultanidis, et à Quillpad, qui l’a reprise. Compatible avec Quillpad. Projet indépendant, sans lien avec leurs auteurs.",
         ),
         el("p", {}, `Dossier de données : ${info.dataDir}`),
         info.damaged.length > 0

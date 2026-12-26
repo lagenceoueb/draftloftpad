@@ -1,6 +1,6 @@
 //! Tags, carnets, couleurs et emplacements partagés entre les ordinateurs.
 //!
-//! Chaque note a une fiche JSON dans `.draftloftpad/notes`, un dossier caché
+//! Chaque note a une fiche JSON dans `.quillnotepad/notes`, un dossier caché
 //! placé dans celui du téléphone. Quillpad et Obsidian l'ignorent, et l'outil
 //! qui synchronise le dossier le copie avec le reste. Le texte n'y est pas :
 //! il voyage par les fichiers Markdown.
@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use crate::error::{Error, Result};
+use crate::former::{self, FORMER_SHARED_DIR};
 use crate::fsio;
 use crate::model::{AppliedRule, Departure, Millis, Note, NoteColor, NoteId, Placement};
 
@@ -119,10 +120,12 @@ pub(crate) struct SharedStore {
 }
 
 impl SharedStore {
-    pub(crate) fn new(phone_root: &Path) -> Self {
-        Self {
-            dir: phone_root.join(".draftloftpad").join("notes"),
-        }
+    pub(crate) fn open(phone_root: &Path) -> Result<Self> {
+        let root = phone_root.join(".quillnotepad");
+        former::adopt_former_dir(&phone_root.join(FORMER_SHARED_DIR), &root)?;
+        Ok(Self {
+            dir: root.join("notes"),
+        })
     }
 
     /// Lit les fiches. Celles qui sont illisibles, par exemple à moitié

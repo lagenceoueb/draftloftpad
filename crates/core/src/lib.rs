@@ -1,9 +1,10 @@
-//! Cœur de draftLoftPad : notes, synchronisation par fichiers et import Quillpad.
+//! Cœur de QuillNotePad : notes, synchronisation par fichiers et import Quillpad.
 //!
 //! Cette bibliothèque ne connaît ni Tauri ni l'interface. Elle se teste seule,
 //! avec de vrais fichiers dans des dossiers temporaires.
 
 mod error;
+mod former;
 mod fsio;
 mod import;
 mod library;
@@ -16,6 +17,7 @@ mod sync;
 mod text;
 
 pub use error::{Error, Result};
+pub use former::{AppDirs, FORMER_IDENTIFIER, adopt_former_dirs};
 pub use import::ImportReport;
 pub use library::{ConflictChoice, FolderInput, FolderRule, HistoryEntry, Library, RuleState};
 pub use model::{

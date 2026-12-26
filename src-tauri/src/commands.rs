@@ -9,7 +9,7 @@ use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use draftloftpad_core::{
+use quillnotepad_core::{
     ConflictChoice, Direction, Error, Filter, FolderInput, FolderRule, HistoryEntry, ImportReport,
     Library, Millis, Navigation, Note, NoteColor, NoteId, NoteSummary, PHONE_FOLDER, Result,
     Settings, SyncReport,
@@ -24,18 +24,25 @@ use crate::{closing, updates};
 /// arrive ainsi jusqu'à l'interface, qui peut l'expliquer.
 pub struct AppState {
     data_dir: PathBuf,
+    /// Pourquoi les données de l'ancien nom n'ont pas été reprises. Ouvrir une
+    /// bibliothèque vide à leur place les ferait oublier.
+    not_adopted: Option<Error>,
     library: Mutex<Option<Library>>,
 }
 
 impl AppState {
-    pub fn new(data_dir: PathBuf) -> Self {
+    pub fn new(data_dir: PathBuf, not_adopted: Option<Error>) -> Self {
         Self {
             data_dir,
+            not_adopted,
             library: Mutex::new(None),
         }
     }
 
     fn with<T>(&self, action: impl FnOnce(&mut Library) -> Result<T>) -> Result<T> {
+        if let Some(error) = &self.not_adopted {
+            return Err(error.clone());
+        }
         // Les écritures sont atomiques : après une panique, on relit le disque.
         let mut guard: MutexGuard<'_, Option<Library>> =
             self.library

@@ -33,6 +33,8 @@ export function errorMessage(error: unknown): string {
       return `Impossible de lire ou d’écrire « ${error.path ?? ""} » : ${detail}. Vérifiez que le disque est branché et que vous avez le droit d’y écrire.`;
     case "invalidSettings":
       return `Le fichier de réglages est illisible (${detail}). Corrigez settings.json dans le dossier de données, ou renommez-le pour repartir de réglages vides.`;
+    case "formerData":
+      return `Vos notes de draftLoftPad, l’ancien nom de l’application, ne sont pas encore reprises. Elles restent intactes. Fermez draftLoftPad, puis QuillNotePad, et rouvrez QuillNotePad. Détail : ${detail}`;
     case "noteNotFound":
       return "Cette note n’existe plus. Choisissez-en une autre dans la liste.";
     case "folderNotFound":

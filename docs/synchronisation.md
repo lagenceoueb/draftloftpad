@@ -55,7 +55,7 @@ La vue « Non synchronisées » réunit les notes absentes de vos dossiers, ou m
 
 ## Garder une note dans l’application seulement
 
-Dans la note, dépliez « Synchronisation », puis cliquez sur « Garder seulement dans draftLoftPad ». La note n’est plus écrite dans aucun dossier, même si une règle correspond à ses tags. Si elle avait des fichiers, l’application vous en donne la liste, puis les supprime avec votre accord. Un fichier modifié entre-temps bloque l’opération, et rien n’est supprimé. Quillpad et vos autres ordinateurs mettent leur copie à la corbeille.
+Dans la note, dépliez « Synchronisation », puis cliquez sur « Garder seulement dans QuillNotePad ». La note n’est plus écrite dans aucun dossier, même si une règle correspond à ses tags. Si elle avait des fichiers, l’application vous en donne la liste, puis les supprime avec votre accord. Un fichier modifié entre-temps bloque l’opération, et rien n’est supprimé. Quillpad et vos autres ordinateurs mettent leur copie à la corbeille.
 
 Pour partager la note de nouveau, choisissez un dossier sous « Déplacer vers ». Avec un dossier d’Obsidian, elle va dans Obsidian sans passer par le téléphone, sauf si ce dossier contient celui du téléphone ou s’y trouve.
 
@@ -65,7 +65,7 @@ Une note gardée ici n’a pas d’autre copie : sauvegardez le dossier de donn�
 
 ## Ce que Quillpad ne transmet pas
 
-Quillpad écrit le titre et le texte. Les tags, carnets, couleurs et rappels restent sur le téléphone. draftLoftPad garde ses propres tags, carnets et couleurs, et les partage entre vos ordinateurs par un dossier caché, `.draftloftpad`, placé dans celui du téléphone. Quillpad ignore ce dossier.
+Quillpad écrit le titre et le texte. Les tags, carnets, couleurs et rappels restent sur le téléphone. QuillNotePad garde ses propres tags, carnets et couleurs, et les partage entre vos ordinateurs par un dossier caché, `.quillnotepad`, placé dans celui du téléphone. Quillpad ignore ce dossier.
 
 Trois limites viennent de Quillpad :
 

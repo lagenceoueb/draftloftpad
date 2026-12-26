@@ -9,7 +9,7 @@ export interface NavigationActions {
   drop: (noteId: string, target: { kind: "notebook" | "folder"; value: string }) => void;
 }
 
-export const DRAG_TYPE = "application/x-draftloftpad-note";
+export const DRAG_TYPE = "application/x-quillnotepad-note";
 
 function sameFilter(a: Filter, b: Filter): boolean {
   return a.kind === b.kind && ("value" in a ? a.value : "") === ("value" in b ? b.value : "");

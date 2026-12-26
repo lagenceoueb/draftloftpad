@@ -771,35 +771,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "draftloftpad"
-version = "0.2.0"
-dependencies = [
- "draftloftpad-core",
- "serde",
- "serde_json",
- "tauri",
- "tauri-build",
- "tauri-plugin-dialog",
- "tauri-plugin-opener",
- "tauri-plugin-single-instance",
- "tauri-plugin-updater",
-]
-
-[[package]]
-name = "draftloftpad-core"
-version = "0.2.0"
-dependencies = [
- "serde",
- "serde_json",
- "sha2",
- "tempfile",
- "thiserror 2.0.24",
- "unicode-normalization",
- "walkdir 3.1.1",
- "zip",
-]
-
-[[package]]
 name = "dtoa"
 version = "1.0.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2598,6 +2569,35 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "41b1177fdf999d2321d3fb46ff47159d9c1fb9ad66a4879f8c50a0b504615e9b"
 dependencies = [
  "memchr",
+]
+
+[[package]]
+name = "quillnotepad"
+version = "0.2.0"
+dependencies = [
+ "quillnotepad-core",
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-dialog",
+ "tauri-plugin-opener",
+ "tauri-plugin-single-instance",
+ "tauri-plugin-updater",
+]
+
+[[package]]
+name = "quillnotepad-core"
+version = "0.2.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "thiserror 2.0.24",
+ "unicode-normalization",
+ "walkdir 3.1.1",
+ "zip",
 ]
 
 [[package]]

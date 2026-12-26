@@ -5,7 +5,7 @@ import { api } from "./api";
 import { button, el, openDialog } from "./dom";
 import { errorMessage } from "./messages";
 
-const DOWNLOADS = "https://github.com/lagenceoueb/draftloftpad/releases/latest";
+const DOWNLOADS = "https://github.com/lagenceoueb/quillnotepad/releases/latest";
 
 /** `save` enregistre la saisie en cours. L'installation ferme l'application. */
 export function openUpdate(version: string, save: () => Promise<void>): void {
@@ -35,7 +35,7 @@ export function openUpdate(version: string, save: () => Promise<void>): void {
     await api.downloadUpdate(next);
     status.textContent = "Enregistrement de vos notes...";
     await save();
-    status.textContent = `Installation de la version ${next}. draftLoftPad va se fermer, puis se rouvrir.`;
+    status.textContent = `Installation de la version ${next}. QuillNotePad va se fermer, puis se rouvrir.`;
     await api.installUpdate();
   };
 

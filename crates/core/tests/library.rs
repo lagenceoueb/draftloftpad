@@ -9,7 +9,7 @@ use std::io::Write as _;
 use std::path::PathBuf;
 
 use common::{Computer, files, write};
-use draftloftpad_core::{Error, Filter, NoteColor};
+use quillnotepad_core::{Error, Filter, NoteColor};
 use zip::ZipWriter;
 use zip::write::SimpleFileOptions;
 
@@ -136,7 +136,7 @@ fn search_covers_text_tags_and_notebooks() {
 
 #[test]
 fn notes_missing_from_the_folders_are_listed() {
-    use draftloftpad_core::SyncState;
+    use quillnotepad_core::SyncState;
     let mut pc = Computer::new();
     let state = |pc: &Computer, id: &str| {
         let notes = pc.library.list(&Filter::All, "");

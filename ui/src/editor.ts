@@ -546,10 +546,10 @@ export class Editor {
     };
 
     let state = "Cette note reste sur cet ordinateur.";
-    if (note.localOnly) state = "Gardée seulement dans draftLoftPad.";
+    if (note.localOnly) state = "Gardée seulement dans QuillNotePad.";
     else if (!note.syncEnabled) {
       state = links.some((link) => link.base !== null)
-        ? "Synchronisation suspendue. draftLoftPad ne touche plus à ses fichiers."
+        ? "Synchronisation suspendue. QuillNotePad ne touche plus à ses fichiers."
         : "Synchronisation suspendue. Aucun fichier n’est encore écrit.";
     } else if (links.length > 0)
       state = `Rangée dans : ${links.map((l) => nameOf(l.folder)).join(", ")}.`;
@@ -580,7 +580,7 @@ export class Editor {
               {},
               "Elle n’est écrite dans aucun dossier partagé. Déplacez-la vers un dossier pour la partager.",
             )
-          : button("Garder seulement dans draftLoftPad", this.actions.keepLocal),
+          : button("Garder seulement dans QuillNotePad", this.actions.keepLocal),
       ),
     ];
   }

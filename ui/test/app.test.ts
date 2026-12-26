@@ -182,7 +182,7 @@ beforeEach(async () => {
 });
 
 it("ouvre une note dans une page accessible", async () => {
-  expect(document.title).toBe("Le phare | draftLoftPad");
+  expect(document.title).toBe("Le phare | QuillNotePad");
   await expectAccessible();
 });
 
@@ -224,7 +224,7 @@ it("dit quel dossier a été lu quand il ne contient aucune note", async () => {
 });
 
 it("prévient avant de garder une note seulement ici", async () => {
-  click("Garder seulement dans draftLoftPad");
+  click("Garder seulement dans QuillNotePad");
   expect(document.querySelector("dialog")?.textContent).toContain("« Le phare.md » (Téléphone)");
   expect(sent("keep_local")).toEqual([]);
   await expectAccessible();
@@ -348,7 +348,7 @@ it("illustre le menu sans rien ajouter à lire", () => {
   const images = [...document.querySelectorAll<HTMLImageElement>("img")];
   expect(images.length).toBeGreaterThan(5);
   expect(images.filter((image) => image.getAttribute("alt") !== "")).toEqual([]);
-  expect(document.querySelector("h1")?.textContent.trim()).toBe("draftLoftPad");
+  expect(document.querySelector("h1")?.textContent.trim()).toBe("QuillNotePad");
 });
 
 const isHidden = (selector: string) => document.querySelector<HTMLElement>(selector)?.hidden;
@@ -507,12 +507,14 @@ function dialogText(): string {
   return document.querySelector("dialog")?.textContent ?? "";
 }
 
-it("cite Quillpad et ouvre son dépôt dans le navigateur", () => {
-  expect(document.querySelector("footer")?.textContent).toContain(
-    "Inspiré de Quillpad, application Android libre. Projet indépendant.",
+it("rend hommage à Quillnote et à Quillpad, et ouvre leurs dépôts", () => {
+  expect(document.querySelector("footer")?.textContent.replace(/\s+/g, " ")).toContain(
+    "Hommage à Quillnote, de Michael Soultanidis, et à Quillpad, qui l’a repris. Projet indépendant.",
   );
+  document.querySelector<HTMLAnchorElement>("#quillnote")?.click();
   document.querySelector<HTMLAnchorElement>("#quillpad")?.click();
   expect(sent("plugin:opener|open_url")).toMatchObject([
+    { url: "https://github.com/msoultanidis/quillnote" },
     { url: "https://github.com/quillpad/quillpad" },
   ]);
 });
@@ -571,7 +573,7 @@ it("ouvre la page de téléchargement quand l’application ne sait pas installe
     click("Ouvrir la page de téléchargement");
   });
   expect(sent("plugin:opener|open_url")).toMatchObject([
-    { url: "https://github.com/lagenceoueb/draftloftpad/releases/latest" },
+    { url: "https://github.com/lagenceoueb/quillnotepad/releases/latest" },
   ]);
   expect(sent("download_update")).toEqual([]);
 });

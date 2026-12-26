@@ -11,11 +11,11 @@ Ce qui change pour vous à chaque version. Les numéros suivent la [gestion sém
 - Une case dans la note écrit un tag dans son texte, par exemple `#ecriture`. Une base d’Obsidian peut réunir ces notes sans déplacer leur fichier. Réglez le tag et le nom de la case dans « Réglages ».
 - Une autre case envoie la note vers le dossier qui attend son tag.
 - Un paquet `.deb` installe l’application sous Debian, Ubuntu et Linux Mint.
-- L’application cite Quillpad, dont elle s’inspire.
+- L’application s’appelle QuillNotePad, en hommage à Quillnote et à Quillpad. Elle s’appelait draftLoftPad. Au premier lancement, elle reprend vos notes et vos réglages.
 - L’application se ferme même si sa fenêtre ne répond plus.
 - L’installeur Windows ne s’arrête plus quand un antivirus ou un service lit le programme.
 
-La version pour macOS a été essayée sur des machines de test, pas encore au quotidien. La version 0.1.0 ne sait pas se mettre à jour : installez celle-ci par-dessus.
+La version pour macOS a été essayée sur des machines de test, pas encore au quotidien. La version 0.1.0 ne sait pas se mettre à jour : installez celle-ci, ouvrez-la, puis désinstallez draftLoftPad.
 
 ## 0.1.0
 
