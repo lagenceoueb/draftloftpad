@@ -1,9 +1,15 @@
-# draftLoftPad
+# QuillNotePad
 
 > [!WARNING]
 > Version d’essai. Nous l’utilisons sous Windows avec un vrai téléphone, mais depuis peu. Avant de lui confier vos notes, copiez leur dossier ailleurs et exportez une sauvegarde depuis Quillpad.
 
-draftLoftPad est inspiré de [Quillpad](https://github.com/quillpad/quillpad), une application de notes libre pour Android. Il reprend ses fonctions sur ordinateur et échange les notes avec elle par de simples fichiers Markdown, qu’Obsidian sait lire aussi. C’est un projet indépendant, sans lien avec les auteurs de Quillpad.
+QuillNotePad est une application de notes pour ordinateur. Elle reprend les fonctions de Quillpad, une application Android libre, et échange les notes avec elle par de simples fichiers Markdown, qu’Obsidian sait lire aussi.
+
+## D’où vient le nom
+
+Michael Soultanidis a publié [Quillnote](https://github.com/msoultanidis/quillnote) en 2021, sous licence libre, puis en a arrêté le développement. D’autres l’ont repris sous le nom de [Quillpad](https://github.com/quillpad/quillpad). « QuillNotePad » réunit les deux noms, en hommage à leur travail.
+
+QuillNotePad est un projet indépendant, sans lien avec les auteurs de Quillnote ni de Quillpad. Son premier nom était draftLoftPad.
 
 ## Fonctions
 
@@ -31,6 +37,6 @@ L’application n’envoie pas vos notes. Elle se connecte à GitHub dans un seu
 
 ## Licence
 
-[GPL v3](LICENSE) ou ultérieure, comme Quillpad. Publié par L’Agence Oueb.
+[GPL v3](LICENSE) ou ultérieure. Quillnote et Quillpad sont aussi sous GPL v3. Publié par L’Agence Oueb.
 
 Les dessins de `ui/drawings` sont de JmS, sous licence [CC BY-SA 4.0](ui/drawings/LICENCE.md).

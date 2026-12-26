@@ -7,7 +7,7 @@ mod common;
 use std::fs;
 
 use common::{Computer, LATER, files, read, write};
-use draftloftpad_core::{
+use quillnotepad_core::{
     ConflictChoice, Direction, Error, Filter, FolderInput, Library, NoteColor, Notice,
     PHONE_FOLDER, RuleState,
 };
@@ -35,7 +35,7 @@ fn a_phone_note_reaches_the_computer() {
 #[test]
 fn a_notepad_file_reaches_the_computer() {
     let mut pc = Computer::new();
-    let folder = pc.phone.with_file_name("Essai draftLoftPad");
+    let folder = pc.phone.with_file_name("Essai QuillNotePad");
     write(&folder, "Phare.txt", "Un gardien\r\nUne lampe\r\n");
     pc.library
         .set_phone_folder(folder.clone(), Direction::Both)
@@ -85,7 +85,7 @@ fn changes_travel_both_ways() {
     pc.edit(&id, "trois");
     assert_eq!(pc.sync().sent, 1);
     assert_eq!(read(&pc.phone, "Note.md"), "trois");
-    assert_eq!(pc.sync(), draftloftpad_core::SyncReport::default());
+    assert_eq!(pc.sync(), quillnotepad_core::SyncReport::default());
 }
 
 #[test]
@@ -360,7 +360,7 @@ fn an_unplugged_folder_deletes_nothing() {
     ));
     assert!(pc.library.note(&id).unwrap().is_live());
     fs::rename(pc.phone.with_extension("absent"), &pc.phone).unwrap();
-    assert_eq!(pc.sync(), draftloftpad_core::SyncReport::default());
+    assert_eq!(pc.sync(), quillnotepad_core::SyncReport::default());
 }
 
 #[test]
@@ -682,7 +682,7 @@ fn a_tag_in_the_text_chooses_the_folder() {
     assert_eq!(files(&inbox), ["Idée.md", "Mobile.md"]);
     assert_eq!(files(&pc.phone), ["Courses.md"]);
     assert_eq!(pc.library.list(&Filter::All, "").len(), 3);
-    assert_eq!(pc.sync(), draftloftpad_core::SyncReport::default());
+    assert_eq!(pc.sync(), quillnotepad_core::SyncReport::default());
 }
 
 #[test]
@@ -843,7 +843,7 @@ fn with_linked_copy(tag: &str) -> (Computer, String, String) {
         note.as_object_mut().unwrap().remove(field);
     }
     write(&pc.data_dir(), &card, &note.to_string());
-    fs::remove_dir_all(pc.phone.join(".draftloftpad")).unwrap();
+    fs::remove_dir_all(pc.phone.join(".quillnotepad")).unwrap();
     write(&pc.vault, "Phare.md", "un");
     pc.reopen();
     (pc, folder, id)
@@ -1302,8 +1302,8 @@ fn two_computers_share_tags_and_changes() {
     let note = laptop.library.note(&id).unwrap();
     assert_eq!(note.tags, ["roman"]);
     assert_eq!(note.text, "deux");
-    assert_eq!(desk.sync(), draftloftpad_core::SyncReport::default());
-    assert_eq!(laptop.sync(), draftloftpad_core::SyncReport::default());
+    assert_eq!(desk.sync(), quillnotepad_core::SyncReport::default());
+    assert_eq!(laptop.sync(), quillnotepad_core::SyncReport::default());
 }
 
 #[test]
@@ -1345,7 +1345,7 @@ fn a_hostile_shared_card_cannot_leave_its_folder() {
     write(pc.phone.parent().unwrap(), "secret.md", "secret");
     write(
         &pc.phone,
-        &format!(".draftloftpad/notes/{id}.json"),
+        &format!(".quillnotepad/notes/{id}.json"),
         &format!(
             r#"{{"id":"{id}","title":"x","createdAt":1,"syncEnabled":true,
             "placements":[{{"folder":"telephone","path":"../secret.md"}}]}}"#

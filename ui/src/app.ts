@@ -25,6 +25,7 @@ const SAVE_DELAY = 800;
 const SYNC_INTERVAL = 60_000;
 const VIEW_KEY = "affichage";
 
+const QUILLNOTE = "https://github.com/msoultanidis/quillnote";
 const QUILLPAD = "https://github.com/quillpad/quillpad";
 
 export class App {
@@ -85,10 +86,15 @@ export class App {
     onClick("update", () => {
       if (this.info) openUpdate(this.info.version, () => this.saveAll());
     });
-    byId("quillpad").addEventListener("click", (event) => {
-      event.preventDefault();
-      void openUrl(QUILLPAD);
-    });
+    for (const [id, url] of [
+      ["quillnote", QUILLNOTE],
+      ["quillpad", QUILLPAD],
+    ] as const) {
+      byId(id).addEventListener("click", (event) => {
+        event.preventDefault();
+        void openUrl(url);
+      });
+    }
     onClick("view", () => {
       this.grid = !this.grid;
       localStorage.setItem(VIEW_KEY, this.grid ? "grille" : "liste");
@@ -247,7 +253,7 @@ export class App {
       rules,
       tagBox: tagBox && checked !== null ? { ...tagBox, checked } : null,
     });
-    document.title = note ? `${note.title || "Sans titre"} | draftLoftPad` : "draftLoftPad";
+    document.title = note ? `${note.title || "Sans titre"} | QuillNotePad` : "QuillNotePad";
     this.applyView();
   }
 
@@ -283,7 +289,7 @@ export class App {
     this.currentId = null;
     this.editor.show(null, { folders: [], notebooks: [], rules: [], tagBox: null });
     this.applyView();
-    document.title = "draftLoftPad";
+    document.title = "QuillNotePad";
   }
 
   private open(id: string): void {
@@ -607,13 +613,13 @@ export class App {
       });
       const onPhone = files.some(({ folder }) => folder === PHONE_FOLDER);
       const answer = await ask(
-        `Garder « ${note.title || "Sans titre"} » seulement dans draftLoftPad ?`,
+        `Garder « ${note.title || "Sans titre"} » seulement dans QuillNotePad ?`,
         `La note reste ici. Seront supprimés : ${names.join(", ")}.${onPhone ? " Quillpad mettra sa note à la corbeille du téléphone." : ""} Vos autres ordinateurs la mettront à leur corbeille.`,
         [["keep", files.length > 1 ? "Supprimer les fichiers" : "Supprimer le fichier"]],
       );
       if (answer === null) return;
     }
-    this.onNote((current) => api.keepLocal(current.id), "Note gardée seulement dans draftLoftPad.");
+    this.onNote((current) => api.keepLocal(current.id), "Note gardée seulement dans QuillNotePad.");
   }
 
   private async purge(): Promise<void> {

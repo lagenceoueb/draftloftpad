@@ -25,6 +25,12 @@ pub enum Error {
         /// Détail technique.
         message: String,
     },
+    /// Dossiers de l'ancien nom de l'application impossibles à reprendre.
+    #[error("données de draftLoftPad non reprises : {message}")]
+    FormerData {
+        /// Message du système.
+        message: String,
+    },
     /// Aucune note ne porte cet identifiant.
     #[error("note introuvable")]
     NoteNotFound,

@@ -44,7 +44,7 @@ fn temporary(path: &Path, content: &str) -> Result<NamedTempFile> {
     fs::create_dir_all(parent).map_err(|e| Error::io(parent, &e))?;
     let mut builder = Builder::new();
     // Le point initial cache le fichier à Quillpad et à Obsidian.
-    builder.prefix(".draftloftpad-").suffix(".tmp");
+    builder.prefix(".quillnotepad-").suffix(".tmp");
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt as _;

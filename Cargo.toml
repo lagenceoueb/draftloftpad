@@ -8,7 +8,7 @@ edition = "2024"
 rust-version = "1.95"
 license = "GPL-3.0-or-later"
 authors = ["L'Agence Oueb"]
-repository = "https://github.com/lagenceoueb/draftloftpad"
+repository = "https://github.com/lagenceoueb/quillnotepad"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

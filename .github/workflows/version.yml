@@ -79,4 +79,4 @@ jobs:
           mv livraison/notes.md .
           rm livraison/*.sig
           gh release create "v$VERSION" --draft --target "$GITHUB_SHA" \
-            --title "draftLoftPad $VERSION" --notes-file notes.md livraison/*
+            --title "QuillNotePad $VERSION" --notes-file notes.md livraison/*

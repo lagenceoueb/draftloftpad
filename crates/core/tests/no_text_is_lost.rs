@@ -9,7 +9,7 @@ use std::collections::BTreeSet;
 use std::fs;
 
 use common::{Computer, LATER, files};
-use draftloftpad_core::{ConflictChoice, Filter, FolderInput, PHONE_FOLDER};
+use quillnotepad_core::{ConflictChoice, Filter, FolderInput, PHONE_FOLDER};
 
 /// Générateur pseudo-aléatoire simple : même graine, même déroulé.
 struct Dice(u64);

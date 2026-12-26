@@ -1,5 +1,5 @@
 [package]
-name = "draftloftpad-core"
+name = "quillnotepad-core"
 description = "Notes, synchronisation et import Quillpad, sans interface"
 version.workspace = true
 edition.workspace = true

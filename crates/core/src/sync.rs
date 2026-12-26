@@ -136,7 +136,8 @@ impl Library {
             .contains_key(PHONE_FOLDER)
             .then(|| self.folder(PHONE_FOLDER).ok())
             .flatten()
-            .map(|folder| SharedStore::new(&self.resolve(&folder.path)));
+            .map(|folder| SharedStore::open(&self.resolve(&folder.path)))
+            .transpose()?;
         let shared = store
             .as_ref()
             .map_or(Ok(BTreeMap::new()), SharedStore::load)?;

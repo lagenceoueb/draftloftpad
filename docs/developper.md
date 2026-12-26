@@ -1,4 +1,4 @@
-# Développer draftLoftPad
+# Développer QuillNotePad
 
 ## Ce que l’on va faire
 
@@ -46,7 +46,7 @@ npm run app
 Ne travaillez pas sur vos vraies notes. Pour isoler les essais, donnez à l’application un dossier de données à part. Dans Git Bash ou sous macOS :
 
 ```sh
-DRAFTLOFTPAD_DATA=./target/essai npm run app
+QUILLNOTEPAD_DATA=./target/essai npm run app
 ```
 
 Passer les contrôles de l’interface (mise en forme, types, ESLint, Stylelint, HTML, tests) :
@@ -97,7 +97,7 @@ La clé privée ne va jamais dans le dépôt. Si vous la perdez, les application
 La commande suivante crée les deux clés, sur votre ordinateur, dans un terminal ouvert à la racine du projet. Elle demande un mot de passe :
 
 ```sh
-npx tauri signer generate -w ~/.tauri/draftloftpad.key
+npx tauri signer generate -w ~/.tauri/quillnotepad.key
 ```
 
 ### Comment
