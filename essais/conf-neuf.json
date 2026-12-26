@@ -1,0 +1,1 @@
+{"app": {"windows": [{"title": "QuillNotePad", "width": 1200, "height": 800, "minWidth": 360, "minHeight": 480, "dragDropEnabled": false, "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --remote-debugging-port=9222"}]}}

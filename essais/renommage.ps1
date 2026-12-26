@@ -10,7 +10,7 @@ function Photo($nom) {
   $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $i = New-Object System.Drawing.Bitmap $b.Width, $b.Height
   [System.Drawing.Graphics]::FromImage($i).CopyFromScreen(0, 0, 0, 0, $i.Size); $i.Save("$ici\resultats\$nom.png")
 }
-$env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9222'; [Console]::OutputEncoding = [Text.Encoding]::UTF8
+[Console]::OutputEncoding = [Text.Encoding]::UTF8
 function Page($js) { (node essais/page.mjs $js) -join ' ' }
 function Fermer($p) { $p.CloseMainWindow() | Out-Null; if (-not $p.WaitForExit(15000)) { Write-Output 'INFO  fermeture forcée'; $p.Kill($true) }; Start-Sleep 5 }
 function Preparer {

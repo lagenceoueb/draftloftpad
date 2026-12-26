@@ -22,10 +22,16 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh run download 51843124389 -n draftLoftPad-Windows -D ancien
-          cargo test -p quillnotepad-core --locked --test former
-          npm run installer
-          mkdir nouveau && cp target/release/bundle/nsis/*.exe nouveau/
+          # Les deux versions, avec le port de débogage en plus.
+          git fetch --depth 1 origin 6c638cc322eb25fa89030251eeca4f7b671b3f85
+          git worktree add ../vieux 6c638cc322eb25fa89030251eeca4f7b671b3f85
+          export CARGO_TARGET_DIR="$PWD/target"
+          mkdir -p nouveau ancien; rm -rf target/release/bundle
+          npm run installer -- --config essais/conf-neuf.json
+          mv target/release/bundle/nsis/*.exe nouveau/
+          cp essais/conf-vieux.json ../vieux/
+          (cd ../vieux && npm ci && npm run installer -- --config conf-vieux.json)
+          mv target/release/bundle/nsis/*.exe ancien/
           ls ancien nouveau
       - shell: pwsh
         run: ./essais/renommage.ps1
