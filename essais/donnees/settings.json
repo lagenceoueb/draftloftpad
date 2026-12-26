@@ -1,0 +1,17 @@
+{
+  "folders": [
+    {
+      "id": "telephone",
+      "name": "Quillpad",
+      "path": "/tmp/mig/phone",
+      "direction": "both",
+      "ruleTags": [],
+      "ruleNotebooks": [],
+      "writeTags": false,
+      "inbox": "",
+      "rulesApproved": false
+    }
+  ],
+  "newNotesToPhone": true,
+  "tagBox": null
+}

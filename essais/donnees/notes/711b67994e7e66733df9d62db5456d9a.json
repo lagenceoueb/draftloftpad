@@ -1,0 +1,40 @@
+{
+  "id": "711b67994e7e66733df9d62db5456d9a",
+  "title": "Le phare",
+  "text": "Un gardien compte les bateaux.",
+  "revision": 0,
+  "tags": [
+    "ecriture"
+  ],
+  "notebook": null,
+  "color": "default",
+  "pinned": false,
+  "archived": false,
+  "createdAt": 1766000000000,
+  "modifiedAt": 1766000000000,
+  "metaModifiedAt": 1766000900000,
+  "received": false,
+  "syncEnabled": true,
+  "phonePending": false,
+  "localOnly": false,
+  "links": [
+    {
+      "folder": "telephone",
+      "path": "Le phare.md",
+      "base": "85407b66c1f24f49277232e2cd9aa826cb11b3a82228b6f4cbec9061157c504f",
+      "direction": null,
+      "frontmatter": null,
+      "writtenTags": [],
+      "missingSince": null,
+      "released": false
+    }
+  ],
+  "remotePlacements": [],
+  "detachedFrom": [],
+  "ruledBy": null,
+  "departures": [],
+  "conflict": null,
+  "trashedAt": null,
+  "restoreTo": [],
+  "purged": false
+}

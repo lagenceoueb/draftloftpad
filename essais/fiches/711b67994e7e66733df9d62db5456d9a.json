@@ -1,0 +1,23 @@
+{
+  "id": "711b67994e7e66733df9d62db5456d9a",
+  "title": "Le phare",
+  "tags": [
+    "ecriture"
+  ],
+  "notebook": null,
+  "color": "default",
+  "pinned": false,
+  "archived": false,
+  "createdAt": 1766000000000,
+  "metaModifiedAt": 1766000900000,
+  "syncEnabled": true,
+  "placements": [
+    {
+      "folder": "telephone",
+      "path": "Le phare.md"
+    }
+  ],
+  "detachedFrom": [],
+  "ruledBy": null,
+  "departures": []
+}
