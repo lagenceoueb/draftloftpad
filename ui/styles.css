@@ -114,7 +114,17 @@ h4 {
 
 h1 svg {
   display: block;
-  height: 2.4rem;
+  height: 2.55rem;
+}
+
+/* « Quill » et « Pad » rendent hommage à Quillpad. En clair, l'orange seul serait illisible :
+   le trait d'encre des dessins le cerne. */
+.tribute {
+  fill: var(--highlight);
+  paint-order: stroke;
+  stroke: light-dark(#191919, transparent);
+  stroke-linejoin: round;
+  stroke-width: 6;
 }
 
 h2 {
