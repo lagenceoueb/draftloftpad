@@ -290,11 +290,11 @@ pre {
   background: none;
   border-color: transparent;
   display: grid;
-  min-height: 2.5rem;
+  min-height: 2.25rem;
   padding: 0;
   place-items: center;
   position: relative;
-  width: 2.5rem;
+  width: 2.25rem;
 }
 
 /* Le nom reste dans la page pour les lecteurs d'écran, et s'affiche au survol ou au clavier. */
